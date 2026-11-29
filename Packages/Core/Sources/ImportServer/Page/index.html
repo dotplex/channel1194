@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/assets/page.css">
+<script type="importmap">{"imports":{"@noble/curves/":"/assets/noble/curves/","@noble/hashes/":"/assets/noble/hashes/","@noble/ciphers/":"/assets/noble/ciphers/"}}</script>
+<script type="module" src="/assets/page.js"></script>
+<script>addEventListener("load", function () { var page = document.getElementById("page"); if (page.getAttribute("data-state") === "loading") page.setAttribute("data-state", "old"); });</script>
+</head>
+<body>
+<main id="page" data-state="loading" data-key="{{PUBLIC_KEY}}" data-max-size="{{MAX_SIZE}}">
+<h1>{{HEADING}}</h1>
+<p id="too-old" class="too-old">This browser is too old to encrypt the profile. Use another device.</p>
+<form id="form" novalidate>
+<h2>Add an OpenVPN profile</h2>
+<div class="field">
+<label for="file">Profile file (.ovpn)</label>
+<input type="file" id="file" name="file">
+</div>
+<div class="field">
+<label for="name">Name</label>
+<input type="text" id="name" name="name" maxlength="64" autocomplete="off" spellcheck="false">
+</div>
+<div class="field" id="code-field">
+<label for="code">Code shown on your Apple TV</label>
+<input type="text" id="code" name="code" inputmode="numeric" autocomplete="off" maxlength="7">
+</div>
+<button type="submit" id="send">Send to Apple TV</button>
+<p id="message" role="status" aria-live="polite"></p>
+</form>
+<form id="sign-in" hidden novalidate>
+<h2 id="sign-in-heading"></h2>
+<div class="field" id="user-name-field" hidden>
+<label for="user-name">User name</label>
+<input type="text" id="user-name" name="user-name" maxlength="512" autocomplete="username" autocapitalize="off" spellcheck="false">
+</div>
+<div class="field" id="fixed-user-name-field" hidden>
+<p class="label">User name</p>
+<p class="value" id="fixed-user-name"></p>
+</div>
+<div class="field" id="password-field" hidden>
+<label for="password">Password</label>
+<input type="password" id="password" name="password" maxlength="512" autocomplete="current-password">
+</div>
+<div class="field" id="key-password-field" hidden>
+<label for="key-password">Password of the private key</label>
+<input type="password" id="key-password" name="key-password" maxlength="512" autocomplete="off">
+</div>
+<div class="field" id="save-field" hidden>
+<label class="check"><input type="checkbox" id="save" name="save" checked> Save on the Apple TV</label>
+</div>
+<p class="hint" id="save-note" hidden>This profile does not allow saving the password. Your Apple TV asks for it each time you connect.</p>
+<p class="hint" id="code-note" hidden>Your Apple TV asks for the code each time you connect.</p>
+<div class="actions">
+<button type="submit" id="continue">Continue</button>
+<button type="button" id="later" class="secondary">Enter later on the TV</button>
+</div>
+<p id="sign-in-message" role="status" aria-live="polite"></p>
+</form>
+<p class="note">Your browser shows this page as not secure because it comes straight from your Apple TV. Your profile and what you type here are encrypted before they are sent.</p>
+</main>
+</body>
+</html>

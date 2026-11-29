@@ -1,0 +1,8 @@
+// Base settings for every configuration and target. Signing is set per machine in
+// Local/Signing.local.xcconfig, which is not committed; without it the project builds
+// for the simulator and, with CODE_SIGNING_ALLOWED=NO, unsigned for the device.
+// Config/Signing.sample.xcconfig shows what it holds.
+
+CODE_SIGN_STYLE = Automatic
+
+#include? "../Local/Signing.local.xcconfig"

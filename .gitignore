@@ -1,0 +1,14 @@
+# Build output
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+
+# Local configuration, never committed. Local/ is anchored to this folder: unanchored,
+# it would also hide the vendored asio/include/asio/local/ on a case-insensitive disk.
+*.local.xcconfig
+/Local/
+
+# macOS
+.DS_Store

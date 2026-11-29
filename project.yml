@@ -1,0 +1,242 @@
+# XcodeGen project definition. Generate the Xcode project with `xcodegen generate` in this
+# folder; the generated App.xcodeproj is not committed.
+#
+# The app's name and identifiers are defined here, once, as build settings (see the
+# settings below). Everything else (Info.plist values, entitlements) refers to them
+# through $(...), and the code reads them from the bundle's Info.plist at run time.
+
+name: App
+
+options:
+  deploymentTarget:
+    tvOS: "17.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+# Signing: the base file may include a local, ignored file with the team and signing
+# style (see Config/Signing.sample.xcconfig). Without it the project builds for the
+# simulator and unsigned for the device.
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+settings:
+  base:
+    # The name and identifiers. The extension's bundle identifier and the App Group are
+    # derived from the app's bundle identifier.
+    APP_DISPLAY_NAME: Channel 1194
+    APP_BUNDLE_IDENTIFIER: com.dotplex.channel1194
+    TUNNEL_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tunnel
+    APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    # Xcode generates the standard Info.plist keys; the files named under `info` add ours.
+    GENERATE_INFOPLIST_FILE: YES
+
+packages:
+  Core:
+    path: Packages/Core
+
+targets:
+  App:
+    type: application
+    platform: tvOS
+    sources:
+      - App
+      # PrivacyInfo.xcprivacy (here and in Tunnel/) is the privacy manifest that App Store
+      # Connect requires for a binary that calls a "required reason" API. It declares what
+      # each binary imports: the app NSUserDefaults and the stat family (from the bundled
+      # OpenSSL and OpenVPN 3 core), the extension the stat family. A new required-reason API
+      # in either binary needs an entry in its manifest; `nm -u` on the built binary lists
+      # the imports. The file is copied to the root of the bundle as a resource.
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # The privacy policy, the licence texts of the bundled libraries and the app's own
+      # licence are bundled from where they are in the repository, so that the app and the
+      # repository cannot differ.
+      # Each licence goes into a folder of its own under Licenses/, because three of the
+      # files share the name LICENSE.
+      - path: PRIVACY.md
+        group: Legal
+        buildPhase: resources
+      - path: Packages/Core/Vendor/openvpn3/LICENSE.md
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/openvpn3
+      - path: Packages/Core/Vendor/openvpn3/LICENSES/MPL-2.0.txt
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/openvpn3
+      - path: Packages/Core/Vendor/openssl/LICENSE.txt
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/openssl
+      - path: Packages/Core/Vendor/asio/LICENSE_1_0.txt
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/asio
+      - path: Packages/Core/Vendor/lz4/lib/LICENSE
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/lz4
+      - path: Packages/Core/Vendor/noble/curves/LICENSE
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/noble-curves
+      - path: Packages/Core/Vendor/noble/hashes/LICENSE
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/noble-hashes
+      - path: Packages/Core/Vendor/noble/ciphers/LICENSE
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/noble-ciphers
+      # The licence of the app's own code.
+      - path: LICENSE
+        group: Legal
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses/app
+    dependencies:
+      - target: Tunnel
+      - package: Core
+        product: AppCore
+      # Brings its resource bundles (the page, and the JavaScript libraries of the target
+      # WebLibraries) into the app.
+      - package: Core
+        product: ImportServer
+      - package: Core
+        product: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: >-
+          Lets a phone or computer on your network send a VPN profile to this Apple TV.
+        INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+        ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME: ""
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Read by the app at run time.
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        TunnelBundleIdentifier: $(TUNNEL_BUNDLE_IDENTIFIER)
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.developer.networking.networkextension:
+          - packet-tunnel-provider
+        com.apple.security.application-groups:
+          - $(APP_GROUP_IDENTIFIER)
+
+  Tunnel:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - Tunnel
+      # The extension's privacy manifest; see the comment on the app's.
+      - path: Tunnel/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: Core
+        product: TunnelCore
+      - package: Core
+        product: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TUNNEL_BUNDLE_IDENTIFIER)
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        SKIP_INSTALL: YES
+    info:
+      path: Tunnel/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+        # Read by the extension at run time.
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+    entitlements:
+      path: Tunnel/Tunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension:
+          - packet-tunnel-provider
+        com.apple.security.application-groups:
+          - $(APP_GROUP_IDENTIFIER)
+
+  AppTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources:
+      - AppTests
+    dependencies:
+      - target: App
+      - package: Core
+        product: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/App.app/App
+        BUNDLE_LOADER: $(TEST_HOST)
+
+  # Interface tests: drive the app with the remote in the simulator. The app's test mode
+  # (App/TestMode.swift) gives them a known state.
+  AppUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - AppUITests
+    dependencies:
+      - target: App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).uitests
+        TEST_TARGET_NAME: App
+
+schemes:
+  App:
+    build:
+      targets:
+        App: all
+        AppTests: [test]
+        AppUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - AppTests
+        - AppUITests
+    archive:
+      config: Release

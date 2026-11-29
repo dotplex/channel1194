@@ -1,0 +1,352 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ collects no data. Your profiles and passwords stay on this Apple TV. See Settings, Privacy Policy." : {
+      "comment" : "Short privacy declaration on the first main screen. The placeholder is the app's name."
+    },
+    "%@, %@" : {
+      "comment" : "Header of the Log screen: the profile's name, then when the session started, such as “Today at 8:14 PM”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "A secure connection to the server could not be set up." : {
+      "comment" : "Reason for a failed connection: the TLS handshake failed."
+    },
+    "About" : {
+      "comment" : "Header of the section about the app."
+    },
+    "Add OpenVPN Profile" : {
+      "comment" : "Button on the main screen before any profile was added, and the title of the screen for adding a profile. OpenVPN is a protocol name; do not translate it."
+    },
+    "Add Profile" : {
+      "comment" : "Button on the Review Profile screen that adds the received profile."
+    },
+    "Add Profile…" : {
+      "comment" : "Row in the list of profiles that opens the screen for adding one."
+    },
+    "Add an OpenVPN profile (an .ovpn file) from your VPN provider or your own server to connect this Apple TV." : {
+      "comment" : "Main screen before any profile was added. OpenVPN is a protocol name and .ovpn a file extension; do not translate them."
+    },
+    "Add “%@”?" : {
+      "comment" : "Title of the screen that shows a received profile before it is added. The placeholder is the profile's name."
+    },
+    "Added" : {
+      "comment" : "Row label: the date the profile was added."
+    },
+    "Asked at each connect" : {
+      "comment" : "Value of the Password or Code row: the Sign In screen asks for it every time, because it may not be saved."
+    },
+    "Asked when you connect" : {
+      "comment" : "Value of the Password row: no password is saved yet, so the Sign In screen asks for it at the next connect."
+    },
+    "Authenticating" : {
+      "comment" : "The step shown below “Connecting…”."
+    },
+    "Cancel" : {
+      "comment" : "Button that cancels: stops a connection attempt, keeps the profile in the confirmation before deleting it, or leaves adding a profile."
+    },
+    "Certificate" : {
+      "comment" : "Value of the Sign-in row: the profile signs in with the certificate inside it. Also the label of the row that shows until when that certificate is valid."
+    },
+    "Certificate, and user name and password from the profile" : {
+      "comment" : "How a profile signs in: with its certificate, and a user name and password that stand in the profile itself."
+    },
+    "Certificate, and user name “%@”" : {
+      "comment" : "How a profile signs in: with its certificate, and a user name and password. The placeholder is the user name."
+    },
+    "Certificate, user name and password" : {
+      "comment" : "How a profile signs in: with its certificate, and a user name and password not entered yet."
+    },
+    "Choose your .ovpn file." : {
+      "comment" : "Step 3 on the Add Profile screen."
+    },
+    "Code" : {
+      "comment" : "Row label: the answer to the profile's challenge, such as a code from an authenticator app."
+    },
+    "Connect" : {
+      "comment" : "Button that starts the VPN connection."
+    },
+    "Connect On Demand" : {
+      "comment" : "Setting: connect automatically whenever the Apple TV needs the network."
+    },
+    "Connect your iPhone or computer to the same network as this Apple TV." : {
+      "comment" : "Step 1 on the Add Profile screen."
+    },
+    "Connected" : {
+      "comment" : "Connection status."
+    },
+    "Connecting…" : {
+      "comment" : "Connection status."
+    },
+    "Contacting Server" : {
+      "comment" : "The step shown below “Connecting…”."
+    },
+    "Delete" : {
+      "comment" : "Confirms deleting a profile."
+    },
+    "Delete Profile" : {
+      "comment" : "Button that removes a profile, after a confirmation."
+    },
+    "Delete “%@”?" : {
+      "comment" : "Title of the confirmation before deleting a profile. The placeholder is the profile's name."
+    },
+    "Disconnect" : {
+      "comment" : "Button that ends the VPN connection."
+    },
+    "Disconnecting…" : {
+      "comment" : "Connection status."
+    },
+    "Enter the sign-in details on your iPhone or computer now, or later on this Apple TV." : {
+      "comment" : "Review Profile screen, below the rows, while the page on the phone or computer may still send the user name and passwords."
+    },
+    "Expired on %@" : {
+      "comment" : "Value of the Certificate row: the profile's client certificate expired on this date. The placeholder is a date, such as “22 February 2027”."
+    },
+    "IPv4" : {
+      "comment" : "Row label: the tunnel's IPv4 address."
+    },
+    "IPv6" : {
+      "comment" : "Row label: the tunnel's IPv6 address."
+    },
+    "Key Password" : {
+      "comment" : "Row label: the password that protects the profile's private key."
+    },
+    "Licenses" : {
+      "comment" : "Row and screen title: the licenses of the bundled open-source software."
+    },
+    "Log" : {
+      "comment" : "Row and screen title: the connection log."
+    },
+    "Name" : {
+      "comment" : "Label of the text field for a profile's name."
+    },
+    "No Log" : {
+      "comment" : "Title of the empty Log screen."
+    },
+    "No Profile Yet" : {
+      "comment" : "Title of the main screen before any profile was added."
+    },
+    "Not Connected" : {
+      "comment" : "Connection status."
+    },
+    "Not affiliated with OpenVPN Inc." : {
+      "comment" : "Disclaimer in Settings. OpenVPN Inc. is a company name; do not translate it."
+    },
+    "Not used with “%@” until its sign-in details are saved." : {
+      "comment" : "Below the Connect On Demand switch: the profile used last needs a user name or password that is not saved, so the system cannot start it. The placeholder is the profile's name."
+    },
+    "Not used with “%@”, which asks for sign-in details each time it connects." : {
+      "comment" : "Below the Connect On Demand switch: the profile used last asks for a code or a password at every connect, so the system cannot start it. The placeholder is the profile's name."
+    },
+    "Password" : {
+      "comment" : "Row label on the Review Profile and Profile screens, and field label on the Sign In screen: the password sent with the user name."
+    },
+    "Port" : {
+      "comment" : "Row label: the server's port and transport protocol."
+    },
+    "Preparing" : {
+      "comment" : "The step shown below “Connecting…”."
+    },
+    "Privacy Policy" : {
+      "comment" : "Row and screen title: the privacy policy."
+    },
+    "Private Key Password" : {
+      "comment" : "Field label on the Sign In screen: the password that protects the profile's private key."
+    },
+    "Profiles" : {
+      "comment" : "Header of the list of profiles."
+    },
+    "QR code" : {
+      "comment" : "Accessibility label of the QR code on the Add Profile screen."
+    },
+    "Received" : {
+      "comment" : "Row label: bytes received through the tunnel."
+    },
+    "Reconnecting…" : {
+      "comment" : "Connection status."
+    },
+    "Rename" : {
+      "comment" : "Row and screen title: renaming a profile."
+    },
+    "Resolving Server" : {
+      "comment" : "The step shown below “Connecting…”: looking up the server's address."
+    },
+    "Save Password" : {
+      "comment" : "Switch on the Sign In screen: keep the passwords on this Apple TV for the next connect."
+    },
+    "Saved" : {
+      "comment" : "Value of the Password row, and the placeholder of an empty password field on the Sign In screen: the password is saved on this Apple TV."
+    },
+    "Scan the code, or open" : {
+      "comment" : "Step 2 on the Add Profile screen, first part. A web address follows on the next line, then “and enter the code” and a six-digit code."
+    },
+    "Sent" : {
+      "comment" : "Row label: bytes sent through the tunnel."
+    },
+    "Server" : {
+      "comment" : "Row label: the VPN server's host name."
+    },
+    "Settings" : {
+      "comment" : "Row and screen title: the Settings screen."
+    },
+    "Sign In to “%@”" : {
+      "comment" : "Title of the screen that asks for the sign-in details of a profile. The placeholder is the profile's name."
+    },
+    "Sign-In Details" : {
+      "comment" : "Row on the Profile screen that opens the Sign In screen, to change the user name or passwords."
+    },
+    "Sign-in" : {
+      "comment" : "Row label: how the profile signs in to the server."
+    },
+    "Sign-in details are missing. Select Connect to enter them." : {
+      "comment" : "Reason for a failed connection: the profile needs a user name, password, code or private-key password that the connection did not get, for example when it was started from tvOS Settings."
+    },
+    "Since" : {
+      "comment" : "Row label: how long the connection has been up."
+    },
+    "Source code: %@" : {
+      "comment" : "The address of the app's source code, to type in a browser."
+    },
+    "Support: %@" : {
+      "comment" : "The address of the support page, to type in a browser."
+    },
+    "The VPN settings of this Apple TV could not be read." : {
+      "comment" : "Main screen: reading the system's VPN settings failed at launch, so the app cannot tell which profiles exist."
+    },
+    "The connection could not be established." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The connection was stopped." : {
+      "comment" : "Reason for an ended connection. Normally not shown."
+    },
+    "The log of the current or last connection appears here." : {
+      "comment" : "Text of the empty Log screen."
+    },
+    "The page for adding a profile could not be started." : {
+      "comment" : "Add Profile screen: the app could not serve the page for the phone or computer."
+    },
+    "The password for the private key is wrong." : {
+      "comment" : "Reason for a failed connection, also shown on the Sign In screen."
+    },
+    "The profile and its saved password are removed from this Apple TV." : {
+      "comment" : "Message of the confirmation before deleting a profile for which a password is saved."
+    },
+    "The profile could not be added to this Apple TV." : {
+      "comment" : "Review Profile screen: storing the profile failed, for example because adding VPN configurations was not allowed."
+    },
+    "The profile could not be deleted." : {
+      "comment" : "Alert after deleting a profile failed."
+    },
+    "The profile could not be read. Add it again." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The profile could not be renamed." : {
+      "comment" : "Alert after renaming a profile failed."
+    },
+    "The profile is missing on this Apple TV. Add it again." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The profile is removed from this Apple TV." : {
+      "comment" : "Message of the confirmation before deleting a profile."
+    },
+    "The profile's certificate expired on %@. Add a new profile." : {
+      "comment" : "Reason for a failed connection: the profile's client certificate has expired, by this Apple TV's clock. The placeholder is the expiry date, such as “22 February 2027”."
+    },
+    "The profile's certificate has expired. Add a new profile." : {
+      "comment" : "Reason for a failed connection: the profile's client certificate has expired, by this Apple TV's clock. Shown when the expiry date is not at hand."
+    },
+    "The profile's certificate is not valid before %@." : {
+      "comment" : "Reason for a failed connection: the profile's client certificate is not valid yet, by this Apple TV's clock. The placeholder is the date it becomes valid, such as “3 March 2027”."
+    },
+    "The profile's certificate is not valid yet." : {
+      "comment" : "Reason for a failed connection: the profile's client certificate is not valid yet, by this Apple TV's clock. Shown when the date is not at hand."
+    },
+    "The server asks for a sign-in step that this app does not support." : {
+      "comment" : "Reason for a failed connection, for example a dynamic challenge."
+    },
+    "The server did not accept the profile's certificate." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The server did not answer." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The server did not answer. It may be unreachable, or it may not accept the profile's certificate." : {
+      "comment" : "Reason for a failed connection of a profile with a client certificate. A server that refuses the certificate does not answer at all, so the app cannot tell the two causes apart."
+    },
+    "The server ended the connection." : {
+      "comment" : "Reason for a lost connection."
+    },
+    "The server rejected the sign-in." : {
+      "comment" : "Reason for a failed connection. Covers certificates as well as user names and passwords."
+    },
+    "The server rejected the user name or password." : {
+      "comment" : "Reason for a failed connection, also shown on the Sign In screen."
+    },
+    "The server rejected the user name, password or code." : {
+      "comment" : "Reason for a failed connection, also shown on the Sign In screen, for a profile that asks for a code with the password."
+    },
+    "The server's certificate was not accepted." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "The server's name could not be found." : {
+      "comment" : "Reason for a failed connection: DNS lookup of the server failed."
+    },
+    "The server's settings cannot be used on this Apple TV." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "This Apple TV has no network connection." : {
+      "comment" : "Add Profile screen: the page for the phone or computer cannot be offered."
+    },
+    "This Apple TV is not connected to a network." : {
+      "comment" : "Reason for a failed connection."
+    },
+    "This app contains open-source software. Select an entry to read its license." : {
+      "comment" : "Explanation on the Licenses screen."
+    },
+    "Try Again" : {
+      "comment" : "Button that tries again: starting the page on the Add Profile screen, or reading the VPN settings on the main screen."
+    },
+    "User Name" : {
+      "comment" : "Field label on the Sign In screen."
+    },
+    "User name and password" : {
+      "comment" : "How a profile signs in: with a user name and password not entered yet."
+    },
+    "User name and password from the profile" : {
+      "comment" : "How a profile signs in: with a user name and password that stand in the profile itself."
+    },
+    "User name “%@”" : {
+      "comment" : "How a profile signs in: with a user name and password. The placeholder is the user name."
+    },
+    "Valid from %@" : {
+      "comment" : "Value of the Certificate row: the profile's client certificate becomes valid on this date. The placeholder is a date, such as “3 March 2027”."
+    },
+    "Valid until %@" : {
+      "comment" : "Value of the Certificate row: the profile's client certificate is valid until this date. The placeholder is a date, such as “22 February 2027”."
+    },
+    "Version %@ (%@)" : {
+      "comment" : "The app's version and build number.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Waiting for a profile…" : {
+      "comment" : "Below the QR code on the Add Profile screen."
+    },
+    "and enter the code" : {
+      "comment" : "Step 2 on the Add Profile screen, second part. A six-digit code follows on the next line."
+    }
+  },
+  "version" : "1.0"
+}

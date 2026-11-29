@@ -1,0 +1,347 @@
+{
+  "vendorDir": "Packages/Core/Vendor",
+  "npmResourceTarget": {
+    "folder": "noble",
+    "file": "WebLibraries.swift",
+    "type": "WebLibraries",
+    "for": "the Swift package target WebLibraries, whose path is Vendor/noble: SwiftPM needs one source file in a target, and the file gives other targets the bundle that holds the packages' folders as resources"
+  },
+  "components": [
+    {
+      "name": "openvpn3",
+      "version": "3.11.8",
+      "repository": "https://github.com/OpenVPN/openvpn3.git",
+      "tag": "release/3.11.8",
+      "commit": "4f3bdef73245d4ee9e8216c5d65baccc9568f6ef",
+      "copy": [
+        {
+          "from": "openvpn"
+        },
+        {
+          "from": "client"
+        },
+        {
+          "from": "LICENSE.md"
+        },
+        {
+          "from": "LICENSES"
+        },
+        {
+          "from": "README.md"
+        }
+      ],
+      "omitted": "everything else: test/, javacli/, doc/, cmake/, scripts/, deps/ (deps/asio/patches is applied to asio, not copied), vcpkg and CMake files at the top level"
+    },
+    {
+      "name": "asio",
+      "version": "1.24.0",
+      "repository": "https://github.com/chriskohlhoff/asio.git",
+      "tag": "asio-1-24-0",
+      "commit": "147f7225a96d45a2807a64e443177f621844e51c",
+      "patches": {
+        "component": "openvpn3",
+        "dir": "deps/asio/patches",
+        "pattern": "*.patch"
+      },
+      "copy": [
+        {
+          "from": "asio/include",
+          "to": "include",
+          "include": [
+            "*.hpp",
+            "*.ipp"
+          ]
+        },
+        {
+          "from": "asio/LICENSE_1_0.txt",
+          "to": "LICENSE_1_0.txt"
+        }
+      ],
+      "omitted": "everything except the headers under asio/include and the licence: sources and build files under asio/src, autotools files, documentation, examples, tests"
+    },
+    {
+      "name": "lz4",
+      "version": "1.11.1",
+      "repository": "https://github.com/lz4/lz4.git",
+      "tag": "v1.11.1",
+      "commit": "aa4647fad575d01a874aaaadcdbe8e6a40e072f5",
+      "copy": [
+        {
+          "from": "lib/lz4.c"
+        },
+        {
+          "from": "lib/lz4.h"
+        },
+        {
+          "from": "lib/LICENSE"
+        }
+      ],
+      "omitted": "everything except lib/lz4.c, lib/lz4.h and lib/LICENSE: the frame and HC formats, xxhash, the command-line programs (GPL-2.0), tests, contrib, build files"
+    },
+    {
+      "name": "openssl",
+      "version": "3.5.9",
+      "repository": "https://github.com/openssl/openssl.git",
+      "tag": "openssl-3.5.9",
+      "commit": "45e844fa2a14ec92d146bd8f5778ac130b6625fb",
+      "copy": [
+        {
+          "from": "LICENSE.txt"
+        },
+        {
+          "from": "include",
+          "include": [
+            "*.h"
+          ]
+        }
+      ],
+      "generate": {
+        "folder": "openssl-generated",
+        "architectures": {
+          "aarch64": "darwin64-arm64",
+          "x86_64": "darwin64-x86_64"
+        },
+        "archMacros": {
+          "aarch64": "__aarch64__",
+          "x86_64": "__x86_64__"
+        },
+        "libraries": [
+          "libcrypto",
+          "libssl",
+          "providers/libcommon.a",
+          "providers/libdefault.a"
+        ],
+        "options": [
+          {
+            "option": "no-shared",
+            "reason": "static library only; it is linked into the app and the extension"
+          },
+          {
+            "option": "no-module",
+            "reason": "providers are built into libcrypto; nothing is loaded at run time"
+          },
+          {
+            "option": "no-dso",
+            "reason": "no dynamic loading of code (also stubs DSO_global_lookup)"
+          },
+          {
+            "option": "no-engine",
+            "reason": "engines are deprecated, loadable and not needed"
+          },
+          {
+            "option": "no-legacy",
+            "reason": "no legacy provider (BF, CAST, single DES, RC2, RC4, MD4 ...); the bridge offers no legacy algorithms"
+          },
+          {
+            "option": "no-apps",
+            "reason": "the openssl command-line program is not part of a library"
+          },
+          {
+            "option": "no-tests",
+            "reason": "upstream's test programs are not built"
+          },
+          {
+            "option": "no-docs",
+            "reason": "no manual pages"
+          },
+          {
+            "option": "no-comp",
+            "reason": "no TLS-level compression (insecure, CRIME); OpenVPN's compression is separate"
+          },
+          {
+            "option": "no-ssl3",
+            "reason": "SSL 3.0 is broken (and already off by default)"
+          },
+          {
+            "option": "no-dtls",
+            "reason": "OpenVPN runs TLS over its own reliability layer, never DTLS"
+          },
+          {
+            "option": "no-quic",
+            "reason": "QUIC is not used by OpenVPN"
+          },
+          {
+            "option": "no-sctp",
+            "reason": "SCTP is not used and not available on Apple platforms"
+          },
+          {
+            "option": "no-srp",
+            "reason": "SRP is not used by OpenVPN"
+          },
+          {
+            "option": "no-ui-console",
+            "reason": "no terminal for password prompts inside an app"
+          },
+          {
+            "option": "no-autoload-config",
+            "reason": "never read an openssl.cnf at start; an app has no such file"
+          },
+          {
+            "option": "no-async",
+            "reason": "needs makecontext, unavailable on iOS-family systems (upstream's ios-common disables it too)"
+          },
+          {
+            "option": "no-filenames",
+            "reason": "keeps source file paths, which would include build-machine paths, out of error records"
+          },
+          {
+            "option": "no-idea",
+            "reason": "cipher not used with OpenVPN"
+          },
+          {
+            "option": "no-seed",
+            "reason": "cipher not used with OpenVPN"
+          },
+          {
+            "option": "no-aria",
+            "reason": "cipher not used with OpenVPN"
+          },
+          {
+            "option": "no-camellia",
+            "reason": "cipher not used with OpenVPN 3 (its algorithm table has no Camellia)"
+          },
+          {
+            "option": "no-sm2",
+            "reason": "Chinese national algorithms, not used with OpenVPN"
+          },
+          {
+            "option": "no-sm3",
+            "reason": "Chinese national algorithms, not used with OpenVPN"
+          },
+          {
+            "option": "no-sm4",
+            "reason": "Chinese national algorithms, not used with OpenVPN"
+          },
+          {
+            "option": "no-whirlpool",
+            "reason": "hash not used with OpenVPN"
+          },
+          {
+            "option": "no-gost",
+            "reason": "GOST ciphersuites, not used with OpenVPN"
+          },
+          {
+            "option": "no-mdc2",
+            "reason": "hash only reachable through the legacy provider"
+          },
+          {
+            "option": "no-rc2",
+            "reason": "cipher only reachable through the legacy provider"
+          },
+          {
+            "option": "no-rc4",
+            "reason": "cipher only reachable through the legacy provider"
+          },
+          {
+            "option": "no-bf",
+            "reason": "cipher only reachable through the legacy provider (OpenVPN's BF-CBC needs that provider)"
+          },
+          {
+            "option": "no-cast",
+            "reason": "cipher only reachable through the legacy provider"
+          },
+          {
+            "option": "no-cms",
+            "reason": "CMS messages are not used by an OpenVPN client"
+          },
+          {
+            "option": "no-ct",
+            "reason": "certificate transparency is a web PKI feature, not used by OpenVPN"
+          },
+          {
+            "option": "no-ts",
+            "reason": "time-stamping protocol, not used"
+          },
+          {
+            "option": "no-cmp",
+            "reason": "certificate management protocol, not used"
+          },
+          {
+            "option": "no-ocsp",
+            "reason": "OCSP is not used by OpenVPN 3"
+          },
+          {
+            "option": "--prefix=/nonexistent",
+            "reason": "neutral install prefix: no build-machine path is compiled in (MODULESDIR, ENGINESDIR derive from it)"
+          },
+          {
+            "option": "--openssldir=/nonexistent/ssl",
+            "reason": "neutral OPENSSLDIR; nothing is read from it (no-autoload-config)"
+          },
+          {
+            "option": "--libdir=lib",
+            "reason": "fixed library folder name below the prefix"
+          }
+        ],
+        "buildinf": {
+          "path": "crypto/buildinf.h",
+          "generator": "util/mkbuildinf.pl",
+          "compiler": "Swift package build, see Vendor/openssl-generated/manifest.json",
+          "platform": "darwin64-arm64 / darwin64-x86_64"
+        },
+        "architectureOptions": {
+          "x86_64": [
+            {
+              "option": "no-asm",
+              "reason": "plain C on x86_64 (only the simulator on Intel Macs runs it): Xcode 27's linker (ld-27106.1) asserts when it merges the target's objects with ld -r and the assembled x86_64cpuid.s carries debug information and a .comm symbol"
+            }
+          ]
+        },
+        "architecturesNote": "darwin64-arm64 serves macOS, tvOS and the arm64 simulator alike: the same ios64 perlasm scheme as ios64-xcrun, and no-async covers what upstream's ios-common switches off; darwin64-x86_64 serves the x86_64 simulator (and macOS on Intel)"
+      },
+      "omitted": "everything not compiled by the configuration above and not included by a compiled file: apps/, test/, fuzz/, demos/, doc/, engines/, the legacy and FIPS providers, the .in templates (their output is in openssl-generated), the perlasm scripts (their output is in openssl-generated), build files"
+    },
+    {
+      "name": "@noble/curves",
+      "version": "2.4.0",
+      "tarball": "https://registry.npmjs.org/@noble/curves/-/curves-2.4.0.tgz",
+      "integrity": "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==",
+      "licence": "MIT",
+      "licenceFile": "LICENSE",
+      "folder": "noble/curves",
+      "entryPoints": [
+        {
+          "file": "ed25519.js",
+          "for": "X25519 (its x25519 export)"
+        }
+      ],
+      "omitted": "everything not reachable by import from ed25519.js: the other curves (secp256k1, NIST, ed448, BLS12-381, BN254, misc), index.js, webcrypto.js, abstract/weierstrass.js, der.js, bls.js, tower.js, poseidon.js; the TypeScript sources under src/, package.json, README.md. ed25519.js imports the FROST, OPRF and hash-to-curve modules at load time, so they are included although X25519 does not use them"
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "2.4.0",
+      "tarball": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
+      "integrity": "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==",
+      "licence": "MIT",
+      "licenceFile": "LICENSE",
+      "folder": "noble/hashes",
+      "entryPoints": [
+        {
+          "file": "hkdf.js",
+          "for": "HKDF"
+        },
+        {
+          "file": "sha2.js",
+          "for": "SHA-256 (and SHA-512, which ed25519.js imports)"
+        }
+      ],
+      "omitted": "everything not reachable by import from hkdf.js, sha2.js and the imports of the vendored @noble/curves files: SHA-3, BLAKE, Argon2, scrypt, PBKDF2, legacy hashes, eskdf.js, index.js, webcrypto.js; the TypeScript sources under src/, package.json, README.md"
+    },
+    {
+      "name": "@noble/ciphers",
+      "version": "2.4.0",
+      "tarball": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
+      "integrity": "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==",
+      "licence": "MIT",
+      "licenceFile": "LICENSE",
+      "folder": "noble/ciphers",
+      "entryPoints": [
+        {
+          "file": "chacha.js",
+          "for": "ChaCha20-Poly1305"
+        }
+      ],
+      "omitted": "everything not reachable by import from chacha.js: AES, Salsa20, FF1, POLYVAL, index.js, webcrypto.js; the TypeScript sources under src/, package.json, README.md"
+    }
+  ]
+}
