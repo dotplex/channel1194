@@ -184,6 +184,10 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+        # App Store Connect refuses a 64-bit binary without this key. Xcode adds it to the
+        # app's Info.plist by itself, but not to an extension's.
+        UIRequiredDeviceCapabilities:
+          - arm64
         # Read by the extension at run time.
         AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
     entitlements:
