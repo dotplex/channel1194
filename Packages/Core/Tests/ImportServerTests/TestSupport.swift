@@ -137,26 +137,41 @@ struct RawResponse {
     }
 }
 
-/// A blocking TCP client on 127.0.0.1, for raw bytes. Use it off the main actor.
+/// A blocking TCP client on 127.0.0.1, or on ::1 with `ipv6`, for raw bytes. Use it off the
+/// main actor.
 final class RawSocket: @unchecked Sendable {
     let descriptor: Int32
 
-    init?(port: UInt16, timeout: TimeInterval = 5) {
-        descriptor = socket(AF_INET, SOCK_STREAM, 0)
+    init?(port: UInt16, timeout: TimeInterval = 5, ipv6: Bool = false) {
+        descriptor = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { return nil }
         var on: Int32 = 1
         setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         var time = timeval(tv_sec: Int(timeout), tv_usec: Int32((timeout - floor(timeout)) * 1_000_000))
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &time, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &time, socklen_t(MemoryLayout<timeval>.size))
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = port.bigEndian
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        let result: Int32
+        if ipv6 {
+            var address = sockaddr_in6()
+            address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            address.sin6_family = sa_family_t(AF_INET6)
+            address.sin6_port = port.bigEndian
+            address.sin6_addr = in6addr_loopback
+            result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                }
+            }
+        } else {
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = port.bigEndian
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
             }
         }
         guard result == 0 else {
@@ -209,9 +224,10 @@ final class RawSocket: @unchecked Sendable {
     }
 
     /// Connects, sends `request`, and reads the whole answer.
-    static func exchange(port: UInt16, _ request: Data, timeout: TimeInterval = 5) async -> (data: Data, end: End)? {
+    static func exchange(port: UInt16, _ request: Data, timeout: TimeInterval = 5,
+                         ipv6: Bool = false) async -> (data: Data, end: End)? {
         await Task.detached {
-            guard let socket = RawSocket(port: port, timeout: timeout) else { return nil }
+            guard let socket = RawSocket(port: port, timeout: timeout, ipv6: ipv6) else { return nil }
             socket.send(request)
             return socket.receiveAll()
         }.value
@@ -254,6 +270,17 @@ final class ByteRecorder: @unchecked Sendable {
 
 struct NotStarted: Error {}
 
+extension NetworkAddress {
+    /// An address the test spells out; fails the test if it does not parse.
+    static func of(_ text: String, file: StaticString = #filePath, line: UInt = #line) -> NetworkAddress {
+        guard let address = NetworkAddress(text) else {
+            XCTFail("not an address: \(text)", file: file, line: line)
+            return .loopbackIPv4
+        }
+        return address
+    }
+}
+
 /// A clock that moves only when told, for the pause after failed attempts.
 final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
@@ -270,16 +297,17 @@ final class TestClock: @unchecked Sendable {
 /// them by chance.
 let secretTestCode = "917253"
 
-/// A session on 127.0.0.1 with a port the system picks, started and waiting.
+/// A session on 127.0.0.1, or on ::1 with `ipv6`, with a port the system picks, started and
+/// waiting.
 @MainActor
 func startedSession(appName: String = "Example App", deviceName: String = "Living Room",
                     timeout: Duration = .seconds(20), maximumConnections: Int = 8,
-                    tap: HTTPServer.Tap? = nil, code: String? = nil, clock: TestClock? = nil,
+                    tap: HTTPServer.Tap? = nil, code: String? = nil, clock: TestClock? = nil, ipv6: Bool = false,
                     file: StaticString = #filePath, line: UInt = #line) async throws -> (ImportSession, UInt16) {
     var options = ImportSession.Options()
-    options.address = { "127.0.0.1" }
+    options.address = { ipv6 ? .loopbackIPv6 : .loopbackIPv4 }
     options.server.preferredPorts = []
-    options.server.loopbackOnly = true
+    options.server.loopbackOnly = ipv6 ? .ipv6 : .ipv4
     options.server.connectionTimeout = timeout
     options.server.maximumConnections = maximumConnections
     options.tap = tap
@@ -312,8 +340,9 @@ extension ImportSession {
 
     /// The public key the page would get now, read from the page itself.
     func currentPublicKey() -> Data? {
-        let response = respond(to: HTTPRequest(method: "GET", target: "/", headers: [("Host", allowedHosts.first ?? "")],
-                                               body: Data()))
+        let hosts = allowedHosts
+        let host = hosts.addresses.first.map { "\($0.urlHost):\(hosts.port)" } ?? ""
+        let response = respond(to: HTTPRequest(method: "GET", target: "/", headers: [("Host", host)], body: Data()))
         let html = String(decoding: response.body, as: UTF8.self)
         guard let range = html.range(of: "data-key=\""),
               let end = html.range(of: "\"", range: range.upperBound..<html.endIndex) else { return nil }

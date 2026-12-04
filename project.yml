@@ -31,7 +31,7 @@ settings:
     APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
 
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: 1
+    CURRENT_PROJECT_VERSION: 2
 
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
@@ -147,6 +147,10 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # The answer to App Store Connect's export question for every upload: the app's
+        # encryption needs no export documentation. This holds while the app is not offered
+        # in France; see the export compliance documentation of App Store Connect.
+        ITSAppUsesNonExemptEncryption: false
         # Read by the app at run time.
         AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
         TunnelBundleIdentifier: $(TUNNEL_BUNDLE_IDENTIFIER)

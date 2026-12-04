@@ -142,11 +142,7 @@ private struct ImportSteps: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Scan the code, or open",
                          comment: "Step 2 on the Add Profile screen, first part. A web address follows on the next line, then “and enter the code” and a six-digit code.")
-                    Text(verbatim: address)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .accessibilityIdentifier("addProfile.address")
+                    AddressText(address: address)
                     Text("and enter the code",
                          comment: "Step 2 on the Add Profile screen, second part. A six-digit code follows on the next line.")
                     Text(verbatim: invitation.spacedCode)
@@ -160,6 +156,38 @@ private struct ImportSteps: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The address to type. It stands on one line, shrunk to no less than 60 % if it must be.
+/// An IPv6 address that does not fit on one line at full size stands on two instead, broken
+/// after a colon between two groups where the lines are most even, so that no group is
+/// split: each of the two lines of the longest IPv6 address is no longer than the longest
+/// IPv4 address with its port, which fits on one line at every text size.
+private struct AddressText: View {
+    let address: String
+
+    var body: some View {
+        Group {
+            if let lines = ImportSession.Invitation.lines(of: address) {
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: address)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(verbatim: "\(lines.first)\n\(lines.second)")
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                }
+            } else {
+                Text(verbatim: address)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+        .font(.title3.weight(.semibold))
+        // The address in one piece, also when it stands on two lines.
+        .accessibilityLabel(Text(verbatim: address))
+        .accessibilityIdentifier("addProfile.address")
     }
 }
 

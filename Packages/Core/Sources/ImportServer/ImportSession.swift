@@ -2,13 +2,16 @@
 // and the round's key pair and code. The screen calls start() when it appears and stop()
 // when it goes, and shows whatever `state` says.
 //
-// While it runs, the session follows the network: a new address in the local network
-// becomes a new invitation with the same key pair and code (an address change is none of
-// the reasons to replace them), and the page keeps answering at the old address while it
-// is still the device's. Without an address the session fails and starts again by itself
-// when one returns, with a new key pair and code; a page loaded before is then told to
-// reload when it sends. A listener that fails after it was ready fails the session. A
-// profile under review is kept through all of this; the next round starts afresh.
+// The address shown is the device's IPv4 address in the local network or, on a network
+// without IPv4, its IPv6 address (see `LocalAddress.choose(from:)`). While it runs, the
+// session follows the network: a new address in the local network, also one of the other
+// family, becomes a new invitation with the same key pair and code (an address change is
+// none of the reasons to replace them), and the page keeps answering at the old address
+// while it is still the device's. Without an address the session fails and starts again
+// by itself when one returns, with a new key pair and code; a page loaded before is then
+// told to reload when it sends. A listener that fails after it was ready fails the
+// session. A profile under review is kept through all of this; the next round starts
+// afresh.
 //
 // When an accepted profile asks for something the page can usefully take (see
 // `SignInRequirements.asksOnImportPage`), the round's key pair and code stay alive for one
@@ -54,7 +57,8 @@ public final class ImportSession {
 
     /// What the screen shows for the phone or laptop.
     public struct Invitation: Equatable, Sendable {
-        /// The address to type, for example "http://192.0.2.23:8080".
+        /// The address to type, for example "http://192.0.2.23:8080", or with an IPv6
+        /// address in brackets, "http://[2001:db8::23]:8080".
         public let address: String
         /// Six digits.
         public let code: String
@@ -69,10 +73,29 @@ public final class ImportSession {
         public var qrText: String {
             "\(address)#\(code)"
         }
+
+        /// `address` in two lines for a screen too narrow for it in one, broken after a colon
+        /// between two groups of the IPv6 address in brackets, where the longer line is
+        /// shortest; the first line keeps the colon. Nil for an address without such a colon,
+        /// such as one with an IPv4 address.
+        public static func lines(of address: String) -> (first: String, second: String)? {
+            let characters = Array(address)
+            guard let open = characters.firstIndex(of: "["),
+                  let close = characters[open...].firstIndex(of: "]") else { return nil }
+            var best: (index: Int, length: Int)?
+            for index in (open + 2)..<max(open + 2, close - 1) where characters[index] == ":"
+                && characters[index - 1] != ":" && characters[index + 1] != ":" {
+                let length = max(index + 1, characters.count - index - 1)
+                if best == nil || length < best!.length { best = (index, length) }
+            }
+            guard let best else { return nil }
+            return (String(characters[...best.index]), String(characters[(best.index + 1)...]))
+        }
     }
 
     public enum Failure: Error, Equatable, Sendable {
-        /// The device has no IPv4 address in a local network.
+        /// The device has no address in a local network that another device could reach:
+        /// neither a usable IPv4 address nor a unique local or global IPv6 address.
         case noNetworkAddress
         /// The listener could not be opened or failed, or the page's resources are missing.
         case couldNotListen
@@ -90,6 +113,10 @@ public final class ImportSession {
         /// As `loopbackOnly`, but the session's first start fails with `failure`; Try Again
         /// then succeeds. Exists only in simulator and Mac builds, never on a device.
         case loopbackOnlyAfterFailure(Failure)
+        /// On ::1 only, showing that address, so that the page is reached over IPv6 without
+        /// opening a port in the network. Exists only in simulator and Mac builds, never on a
+        /// device.
+        case loopbackIPv6Only
         #endif
     }
 
@@ -103,7 +130,7 @@ public final class ImportSession {
     /// For tests: where the address comes from and what tells the session to ask again, how
     /// the server listens, and a tap on its bytes.
     struct Options {
-        var address: @Sendable () -> String? = { LocalAddress.primaryIPv4() }
+        var address: @Sendable () -> NetworkAddress? = { LocalAddress.primaryAddress() }
         /// Starts observing the network path; nil observes nothing.
         var observePath: (@MainActor (@escaping @MainActor () -> Void) -> any PathObserving)? = {
             NetworkPathObserver(onChange: $0)
@@ -121,10 +148,10 @@ public final class ImportSession {
     @ObservationIgnored private(set) var server: HTTPServer?
     @ObservationIgnored private var site: ImportSite?
     @ObservationIgnored private var receiver: UploadReceiver?
-    @ObservationIgnored private var address: String?
+    @ObservationIgnored private var address: NetworkAddress?
     /// Addresses shown earlier for the current listener; a page loaded from one of them
     /// still works while it can reach the device.
-    @ObservationIgnored private var earlierAddresses: Set<String> = []
+    @ObservationIgnored private var earlierAddresses: Set<NetworkAddress> = []
     @ObservationIgnored private var port: UInt16?
     @ObservationIgnored private var pathObserver: (any PathObserving)?
     /// Counts the observers started, so that a late report of an ended one is dropped.
@@ -145,14 +172,16 @@ public final class ImportSession {
             break
         #if targetEnvironment(simulator) || os(macOS)
         case .loopbackOnly:
-            options.listenOnLoopbackOnly()
+            options.listenOnLoopbackOnly(.ipv4)
         case .loopbackOnlyAfterFailure(let failure):
-            options.listenOnLoopbackOnly()
+            options.listenOnLoopbackOnly(.ipv4)
             let first = FirstTime()
             switch failure {
-            case .noNetworkAddress: options.address = { first.check() ? nil : "127.0.0.1" }
+            case .noNetworkAddress: options.address = { first.check() ? nil : .loopbackIPv4 }
             case .couldNotListen: options.listenerFails = { first.check() }
             }
+        case .loopbackIPv6Only:
+            options.listenOnLoopbackOnly(.ipv6)
         #endif
         }
         self.init(appName: appName, deviceName: deviceName, options: options)
@@ -297,7 +326,7 @@ public final class ImportSession {
             earlierAddresses.remove(current)
             self.address = current
             if case .waiting = state, let receiver, let port {
-                state = .waiting(Invitation(address: "http://\(current):\(port)", code: receiver.code))
+                state = .waiting(Invitation(address: current, port: port, code: receiver.code))
             }
         }
     }
@@ -318,7 +347,7 @@ public final class ImportSession {
         let receiver = UploadReceiver(code: options.code())
         self.receiver = receiver
         expectsCredentials = false
-        state = .waiting(Invitation(address: "http://\(address):\(port)", code: receiver.code))
+        state = .waiting(Invitation(address: address, port: port, code: receiver.code))
     }
 
     // MARK: Pause after failed attempts
@@ -349,14 +378,15 @@ public final class ImportSession {
 
     /// The Host values accepted: the invitation's address and the ones it replaced, each
     /// with the port; in simulator and Mac builds, where the page may listen on loopback
-    /// only, also the loopback names.
-    var allowedHosts: Set<String> {
-        guard let address, let port else { return [] }
-        var names = [address] + earlierAddresses
+    /// only, also the loopback addresses and name.
+    var allowedHosts: ImportSite.AllowedHosts {
+        guard let address, let port else { return .none }
+        var hosts = ImportSite.AllowedHosts(port: port, addresses: earlierAddresses.union([address]))
         #if targetEnvironment(simulator) || os(macOS)
-        names += ["localhost", "127.0.0.1", "[::1]"]
+        hosts.addresses.formUnion([.loopbackIPv4, .loopbackIPv6])
+        hosts.names = ["localhost"]
         #endif
-        return Set(names.map { "\($0):\(port)".lowercased() })
+        return hosts
     }
 
     func respond(to request: HTTPRequest) -> HTTPResponse {
@@ -514,11 +544,20 @@ private final class FirstTime: @unchecked Sendable {
 }
 #endif
 
+extension ImportSession.Invitation {
+    /// The invitation for `address` and `port`; an IPv6 address stands in brackets.
+    init(address: NetworkAddress, port: UInt16, code: String) {
+        self.init(address: "http://\(address.urlHost):\(port)", code: code)
+    }
+}
+
 extension ImportSession.Options {
-    /// 127.0.0.1 only, as address and as listener, without following the network.
-    mutating func listenOnLoopbackOnly() {
-        address = { "127.0.0.1" }
+    /// The loopback address of `family` only, 127.0.0.1 or ::1, as address and as
+    /// listener, without following the network.
+    mutating func listenOnLoopbackOnly(_ family: NetworkAddress.Family) {
+        let loopback: NetworkAddress = family == .ipv4 ? .loopbackIPv4 : .loopbackIPv6
+        address = { loopback }
         observePath = nil
-        server.loopbackOnly = true
+        server.loopbackOnly = family
     }
 }

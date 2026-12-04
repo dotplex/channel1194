@@ -79,9 +79,9 @@ final class ImportSessionTests: XCTestCase {
 
     func testStopWhileStarting() async throws {
         var options = ImportSession.Options()
-        options.address = { "127.0.0.1" }
+        options.address = { .loopbackIPv4 }
         options.server.preferredPorts = []
-        options.server.loopbackOnly = true
+        options.server.loopbackOnly = .ipv4
         let session = ImportSession(appName: "Example App", deviceName: "Den", options: options)
         session.start()
         XCTAssertEqual(session.state, .starting)
@@ -93,9 +93,9 @@ final class ImportSessionTests: XCTestCase {
     func testPreferredPortTakenFallsBack() async throws {
         try await start()
         var options = ImportSession.Options()
-        options.address = { "127.0.0.1" }
+        options.address = { .loopbackIPv4 }
         options.server.preferredPorts = [port]
-        options.server.loopbackOnly = true
+        options.server.loopbackOnly = .ipv4
         let second = ImportSession(appName: "Example App", deviceName: "Den", options: options)
         second.start()
         await waitUntil("the second session waits") { second.invitation != nil || second.state == .failed(.couldNotListen) }
@@ -104,23 +104,123 @@ final class ImportSessionTests: XCTestCase {
         second.stop()
     }
 
+    private func entry(_ name: String, _ address: String, flags: Int32 = Int32(IFF_UP | IFF_RUNNING),
+                       file: StaticString = #filePath, line: UInt = #line) -> LocalAddress.Interface {
+        LocalAddress.Interface(name: name, address: .of(address, file: file, line: line), flags: flags)
+    }
+
+    private func chosen(_ list: [LocalAddress.Interface]) -> String? {
+        LocalAddress.choose(from: list)?.text
+    }
+
     func testAddressChoice() {
         let up = Int32(IFF_UP | IFF_RUNNING)
         let list = [
-            LocalAddress.Interface(name: "lo0", address: "127.0.0.1", flags: up | Int32(IFF_LOOPBACK)),
-            LocalAddress.Interface(name: "utun3", address: "198.51.100.2", flags: up | Int32(IFF_POINTOPOINT)),
-            LocalAddress.Interface(name: "bridge100", address: "192.0.2.200", flags: up),
-            LocalAddress.Interface(name: "en1", address: "192.0.2.24", flags: up),
-            LocalAddress.Interface(name: "en0", address: "169.254.3.4", flags: up),
-            LocalAddress.Interface(name: "en0", address: "192.0.2.23", flags: up),
-            LocalAddress.Interface(name: "en2", address: "192.0.2.25", flags: Int32(IFF_UP)),
+            entry("lo0", "127.0.0.1", flags: up | Int32(IFF_LOOPBACK)),
+            entry("utun3", "198.51.100.2", flags: up | Int32(IFF_POINTOPOINT)),
+            entry("bridge100", "192.0.2.200"),
+            entry("en1", "192.0.2.24"),
+            entry("en0", "169.254.3.4"),
+            entry("en0", "192.0.2.23"),
+            entry("en2", "192.0.2.25", flags: Int32(IFF_UP)),
         ]
-        XCTAssertEqual(LocalAddress.choose(from: list), "192.0.2.23")
-        XCTAssertEqual(LocalAddress.choose(from: Array(list.prefix(3))), nil)
-        XCTAssertEqual(LocalAddress.choose(from: [LocalAddress.Interface(name: "eth0", address: "192.0.2.9", flags: up)]),
-                       "192.0.2.9")
+        XCTAssertEqual(chosen(list), "192.0.2.23")
+        XCTAssertNil(chosen(Array(list.prefix(3))))
+        XCTAssertEqual(chosen([entry("eth0", "192.0.2.9")]), "192.0.2.9")
+        XCTAssertEqual(chosen([entry("en10", "192.0.2.10"), entry("en2", "192.0.2.2")]), "192.0.2.2")
+        XCTAssertNil(chosen([entry("en0", "0.0.0.0"), entry("en0", "127.0.0.2")]))
         // The real list does not crash and gives an address or none.
-        _ = LocalAddress.primaryIPv4()
+        _ = LocalAddress.primaryAddress()
+    }
+
+    /// The address that the system's IPv4 translation puts on the interface is never shown;
+    /// any other usable IPv4 address still wins over IPv6.
+    func testTranslationAddressIsNotChosen() {
+        XCTAssertNil(chosen([entry("en0", "192.0.0.2")]))
+        XCTAssertNil(chosen([entry("en0", "192.0.0.4"), entry("en0", "192.0.0.255")]))
+        XCTAssertEqual(chosen([entry("en0", "192.0.0.2"), entry("en0", "2001:db8:1::23")]), "2001:db8:1::23")
+        XCTAssertEqual(chosen([entry("en0", "2001:db8:1::23"), entry("en1", "192.0.2.24")]), "192.0.2.24")
+        XCTAssertEqual(chosen([entry("en0", "192.0.1.2")]), "192.0.1.2")
+    }
+
+    func testIPv6AddressChoice() {
+        let up = Int32(IFF_UP | IFF_RUNNING)
+        // Only link-local IPv4 and a global IPv6 address: the IPv6 address.
+        XCTAssertEqual(chosen([entry("en0", "169.254.3.4"), entry("en0", "fe80::1"), entry("en0", "2001:db8:1::23")]),
+                       "2001:db8:1::23")
+        // Unique local before global, on the same interface, in either order of the list.
+        XCTAssertEqual(chosen([entry("en0", "2001:db8:1::23"), entry("en0", "fd00:db8::23")]), "fd00:db8::23")
+        XCTAssertEqual(chosen([entry("en0", "fd00:db8::23"), entry("en0", "2001:db8:1::23")]), "fd00:db8::23")
+        XCTAssertEqual(chosen([entry("en0", "fc00:db8::5")]), "fc00:db8::5")
+        // Two of the same kind: the first in the list.
+        XCTAssertEqual(chosen([entry("en0", "2001:db8:1::23"), entry("en0", "2001:db8:1::24")]), "2001:db8:1::23")
+        // The interface comes first: en* by number, then the others.
+        XCTAssertEqual(chosen([entry("en1", "fd00:db8::1"), entry("en0", "2001:db8:1::23")]), "2001:db8:1::23")
+        XCTAssertEqual(chosen([entry("eth0", "fd00:db8::1"), entry("en3", "2001:db8:1::23")]), "2001:db8:1::23")
+        XCTAssertEqual(chosen([entry("eth0", "2001:db8:1::23")]), "2001:db8:1::23")
+        // Never shown: link-local, loopback, unspecified, multicast, IPv4-mapped and
+        // -compatible, site-local and other reserved space, and anything on loopback,
+        // point-to-point, virtual or stopped interfaces.
+        let never = [
+            entry("en0", "fe80::1"), entry("en0", "febf::1"), entry("en0", "::1"), entry("en0", "::"),
+            entry("en0", "ff02::1"), entry("en0", "ff05::2"), entry("en0", "::ffff:192.0.2.23"),
+            entry("en0", "::192.0.2.23"), entry("en0", "fec0::1"), entry("en0", "4000::1"), entry("en0", "100::1"),
+            entry("lo0", "fd00:db8::1", flags: up | Int32(IFF_LOOPBACK)),
+            entry("en5", "2001:db8:5::1", flags: up | Int32(IFF_POINTOPOINT)),
+            entry("utun2", "fd00:db8:2::1"), entry("ipsec0", "2001:db8:3::1"), entry("awdl0", "2001:db8:4::1"),
+            entry("llw0", "fd00:db8:6::1"), entry("bridge100", "2001:db8:7::1"), entry("ap1", "fd00:db8:8::1"),
+            entry("anpi0", "fd00:db8:9::1"), entry("gif0", "2001:db8:a::1"), entry("stf0", "2002:c000:0201::1"),
+            entry("ppp0", "2001:db8:b::1"),
+            entry("en2", "2001:db8:c::1", flags: Int32(IFF_UP)),
+            entry("en0", "169.254.3.4"), entry("en0", "127.0.0.1"),
+        ]
+        XCTAssertNil(chosen(never))
+        XCTAssertNil(chosen([]))
+        XCTAssertEqual(chosen(never + [entry("en7", "2001:db8:d::1")]), "2001:db8:d::1")
+    }
+
+    /// The canonical text form, the URL form and the QR text.
+    func testAddressForms() throws {
+        let long = NetworkAddress.of("2001:0DB8:85A3:08D3:1319:8A2E:0370:7348")
+        XCTAssertEqual(long.text, "2001:db8:85a3:8d3:1319:8a2e:370:7348")
+        XCTAssertEqual(NetworkAddress.of("2001:db8:0:0:0:0:0:1").text, "2001:db8::1")
+        XCTAssertEqual(NetworkAddress.of("2001:db8:0:1:0:0:0:1").text, "2001:db8:0:1::1")
+        XCTAssertEqual(NetworkAddress.of("fd00:db8:0:0:1:0:0:1").text, "fd00:db8::1:0:0:1")
+        XCTAssertEqual(long.family, .ipv6)
+        XCTAssertEqual(long.urlHost, "[2001:db8:85a3:8d3:1319:8a2e:370:7348]")
+        XCTAssertEqual(NetworkAddress.of("192.0.2.23").urlHost, "192.0.2.23")
+        XCTAssertEqual(NetworkAddress.of("192.0.2.23").family, .ipv4)
+        XCTAssertEqual(NetworkAddress.of("2001:db8::1"), NetworkAddress.of("2001:DB8:0::0:1"))
+        for bad in ["", "192.0.2", "192.0.2.256", "[2001:db8::1]", "fe80::1%en0", "2001:db8::g", "example.net"] {
+            XCTAssertNil(NetworkAddress(bad), bad)
+        }
+
+        let ipv6 = ImportSession.Invitation(address: .of("2001:db8::23"), port: 8080, code: "482913")
+        XCTAssertEqual(ipv6.address, "http://[2001:db8::23]:8080")
+        XCTAssertEqual(ipv6.qrText, "http://[2001:db8::23]:8080#482913")
+        let ipv4 = ImportSession.Invitation(address: .of("192.0.2.23"), port: 8080, code: "482913")
+        XCTAssertEqual(ipv4.address, "http://192.0.2.23:8080")
+        XCTAssertEqual(ipv4.qrText, "http://192.0.2.23:8080#482913")
+        XCTAssertNotNil(QRCodeImage.make(for: ImportSession.Invitation(address: long, port: 65535, code: "482913").qrText,
+                                         moduleSize: 4))
+    }
+
+    /// Where a long address breaks onto a second line.
+    func testAddressLines() throws {
+        let longest = try XCTUnwrap(ImportSession.Invitation.lines(of: "http://[2001:db8:85a3:8d3:1319:8a2e:370:7348]:65535"))
+        XCTAssertEqual(longest.first, "http://[2001:db8:85a3:8d3:")
+        XCTAssertEqual(longest.second, "1319:8a2e:370:7348]:65535")
+        let padded = try XCTUnwrap(ImportSession.Invitation.lines(of: "http://[2001:0db8:85a3:08d3:1319:8a2e:0370:7348]:65535"))
+        XCTAssertEqual(padded.first, "http://[2001:0db8:85a3:08d3:")
+        XCTAssertEqual(padded.second, "1319:8a2e:0370:7348]:65535")
+        // Never inside "::".
+        let compressed = try XCTUnwrap(ImportSession.Invitation.lines(of: "http://[2001:db8::8a2e:370:7348]:8080"))
+        XCTAssertEqual(compressed.first, "http://[2001:db8::8a2e:")
+        XCTAssertEqual(compressed.second, "370:7348]:8080")
+        XCTAssertNil(ImportSession.Invitation.lines(of: "http://[::1]:8080"))
+        XCTAssertNil(ImportSession.Invitation.lines(of: "http://[2001::1]:8080"))
+        XCTAssertNil(ImportSession.Invitation.lines(of: "http://192.168.200.208:58080"))
+        XCTAssertNil(ImportSession.Invitation.lines(of: ""))
     }
 
     func testQRCode() throws {

@@ -22,10 +22,10 @@ final class NetworkChangeTests: XCTestCase {
     private func makeSession() -> ImportSession {
         var options = ImportSession.Options()
         let address = address
-        options.address = { address.value }
+        options.address = { address.value.flatMap { NetworkAddress($0) } }
         options.observePath = { [path] onChange in path.observe(onChange) }
         options.server.preferredPorts = []
-        options.server.loopbackOnly = true
+        options.server.loopbackOnly = .ipv4
         return ImportSession(appName: "Example App", deviceName: "Den", options: options)
     }
 
@@ -86,6 +86,60 @@ final class NetworkChangeTests: XCTestCase {
         let answer = try TestSender.openAnswer(try XCTUnwrap(Data(base64Encoded: sealed)), key: answerKey)
         XCTAssertEqual(answer["result"] as? String, "accepted")
         guard case .received = session.state else { return XCTFail("state \(session.state)") }
+    }
+
+    /// IPv4 gives way to IPv6 and comes back: each is an address change like any other. The
+    /// code and the key pair stay, the IPv6 address stands in brackets, and a page from
+    /// either address still loads and uploads.
+    func testChangeBetweenIPv4AndIPv6KeepsCodeAndKey() async throws {
+        let (first, port) = try await startWaiting()
+        let key = try XCTUnwrap(session.currentPublicKey())
+
+        address.value = "2001:db8:1::23"
+        path.change()
+        await waitUntil("the IPv6 address is shown") { session.invitation?.address == "http://[2001:db8:1::23]:\(port)" }
+        let second = try XCTUnwrap(session.invitation)
+        XCTAssertEqual(second.code, first.code)
+        XCTAssertEqual(second.qrText, "http://[2001:db8:1::23]:\(port)#\(first.code)")
+        XCTAssertEqual(session.currentPublicKey(), key)
+
+        // The same IPv6 address written differently changes nothing.
+        address.value = "2001:0DB8:0001:0:0:0:0:0023"
+        path.change()
+        await Task.yield()
+        XCTAssertEqual(session.invitation, second)
+
+        for host in ["192.0.2.23:\(port)", "[2001:db8:1::23]:\(port)", "[2001:DB8:1:0::23]:\(port)"] {
+            let page = await RawSocket.exchange(port: port, rawRequest(host: host))
+            XCTAssertEqual(page.flatMap { RawResponse($0.data) }?.status, 200, host)
+        }
+        let other = await RawSocket.exchange(port: port, rawRequest(host: "[2001:db8:1::24]:\(port)"))
+        XCTAssertEqual(other.flatMap { RawResponse($0.data) }?.status, 421)
+
+        // Back to IPv4: the IPv6 address stays accepted, and its page's upload is taken.
+        address.value = "192.0.2.23"
+        path.change()
+        await waitUntil("the IPv4 address is shown") { session.invitation?.address == "http://192.0.2.23:\(port)" }
+        XCTAssertEqual(session.invitation?.code, first.code)
+        XCTAssertEqual(session.currentPublicKey(), key)
+        let (response, answerKey) = try await upload(publicKey: key, code: first.code, port: port,
+                                                     host: "[2001:db8:1::23]:\(port)")
+        XCTAssertEqual(response.status, 200)
+        let sealed = try XCTUnwrap(response.json["sealed"] as? String)
+        let answer = try TestSender.openAnswer(try XCTUnwrap(Data(base64Encoded: sealed)), key: answerKey)
+        XCTAssertEqual(answer["result"] as? String, "accepted")
+    }
+
+    /// The session's first address is IPv6 when the device has no usable IPv4 address.
+    func testInvitationWithIPv6Address() async throws {
+        address.value = "fd00:db8::23"
+        let (invitation, port) = try await startWaiting()
+        XCTAssertEqual(invitation.address, "http://[fd00:db8::23]:\(port)")
+        XCTAssertEqual(invitation.qrText, "http://[fd00:db8::23]:\(port)#\(invitation.code)")
+        let page = await RawSocket.exchange(port: port, rawRequest(host: "[fd00:db8::23]:\(port)"))
+        XCTAssertEqual(page.flatMap { RawResponse($0.data) }?.status, 200)
+        let old = await RawSocket.exchange(port: port, rawRequest(host: "192.0.2.23:\(port)"))
+        XCTAssertEqual(old.flatMap { RawResponse($0.data) }?.status, 421)
     }
 
     /// No address: the session fails and stops listening; when the address returns it starts
@@ -230,9 +284,9 @@ final class NetworkChangeTests: XCTestCase {
     /// The real observer starts and stops without a network change.
     func testRealObserverStartsAndStops() async throws {
         var options = ImportSession.Options()
-        options.address = { "192.0.2.23" }
+        options.address = { .of("192.0.2.23") }
         options.server.preferredPorts = []
-        options.server.loopbackOnly = true
+        options.server.loopbackOnly = .ipv4
         session = ImportSession(appName: "Example App", deviceName: "Den", options: options)
         session.start()
         await waitUntil("the session waits") { session.invitation != nil }
@@ -251,6 +305,20 @@ final class NetworkChangeTests: XCTestCase {
         session.start()
         await waitUntil("the session waits") { session.invitation != nil || isFailed(session.state) }
         XCTAssertTrue(session.invitation?.address.hasPrefix("http://127.0.0.1:") == true, "\(session.state)")
+    }
+
+    func testLoopbackIPv6Only() async throws {
+        session = ImportSession(appName: "Example App", deviceName: "Den", listening: .loopbackIPv6Only)
+        session.start()
+        await waitUntil("the session waits") { session.invitation != nil || isFailed(session.state) }
+        let address = try XCTUnwrap(session.invitation?.address, "\(session.state)")
+        XCTAssertTrue(address.hasPrefix("http://[::1]:"), address)
+        let port = try XCTUnwrap(URLComponents(string: address)?.port)
+        let page = await RawSocket.exchange(port: UInt16(port), rawRequest(host: "[::1]:\(port)"), ipv6: true)
+        XCTAssertEqual(page.flatMap { RawResponse($0.data) }?.status, 200)
+        // Nothing listens on 127.0.0.1 at that port.
+        let overIPv4 = await Task.detached { RawSocket(port: UInt16(port), timeout: 1) != nil }.value
+        XCTAssertFalse(overIPv4)
     }
 
     func testFirstStartWithoutAddress() async throws {
@@ -280,7 +348,7 @@ final class NetworkChangeTests: XCTestCase {
         var configuration = HTTPServer.Configuration()
         configuration.preferredPorts = []
         configuration.fallsBackToAnyPort = false
-        configuration.loopbackOnly = true
+        configuration.loopbackOnly = .ipv4
         let server = HTTPServer(configuration: configuration) { _ in .bare(status: 200) }
         do {
             _ = try await server.start()
@@ -293,7 +361,7 @@ final class NetworkChangeTests: XCTestCase {
     func testServerReportsFailureAfterStartOnly() async throws {
         var configuration = HTTPServer.Configuration()
         configuration.preferredPorts = []
-        configuration.loopbackOnly = true
+        configuration.loopbackOnly = .ipv4
         let failures = Counter()
         let server = HTTPServer(configuration: configuration, onFailure: { failures.increment() }) { _ in .bare(status: 200) }
         _ = try await server.start()

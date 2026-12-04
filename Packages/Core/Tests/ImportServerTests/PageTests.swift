@@ -206,8 +206,8 @@ final class PageTests: XCTestCase {
 
     private let clock = TestClock()
 
-    private func start(tap: HTTPServer.Tap? = nil, code: String? = nil) async throws {
-        (session, port) = try await startedSession(tap: tap, code: code, clock: clock)
+    private func start(tap: HTTPServer.Tap? = nil, code: String? = nil, ipv6: Bool = false) async throws {
+        (session, port) = try await startedSession(tap: tap, code: code, clock: clock, ipv6: ipv6)
     }
 
     private func url(withCode: Bool = true) throws -> URL {
@@ -373,6 +373,22 @@ final class PageTests: XCTestCase {
         // Every byte of every request and response, page and libraries included.
         assertNoSecrets(in: recorder.all, profile: Profiles.good, names: ["Secret Office", "Typed Secret Name"],
                         code: secretTestCode)
+    }
+
+    /// The page from an IPv6 address in brackets, as the QR code carries it: it loads its
+    /// scripts and sends the profile.
+    func testAcceptedOverIPv6() async throws {
+        try await start(ipv6: true)
+        let invitation = try XCTUnwrap(session.invitation)
+        XCTAssertEqual(invitation.qrText, "http://[::1]:\(port)#\(invitation.code)")
+        let page = PageDriver()
+        try await page.load(try url(withCode: true))
+        assertEqual(try await page.string("return location.host;"), "[::1]:\(port)")
+        assertEqual(try await page.string("return String(document.getElementById('code-field').hidden);"), "true")
+        try await page.choose(Data(Profiles.good.utf8), named: "home.ovpn")
+        assertEqual(try await page.send(), "Sent. Continue on your Apple TV.")
+        XCTAssertEqual(candidate()?.name, "home")
+        XCTAssertEqual(candidate()?.text, Profiles.good)
     }
 
     func testTypedCodeAndPrefilledName() async throws {

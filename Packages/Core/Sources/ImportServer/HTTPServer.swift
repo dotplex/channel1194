@@ -15,8 +15,9 @@ final class HTTPServer: @unchecked Sendable {
         /// Whether the system may pick a port when no preferred one is free. Off only in
         /// tests, to make the start fail.
         var fallsBackToAnyPort = true
-        /// Listen on 127.0.0.1 only (tests on the Mac).
-        var loopbackOnly = false
+        /// Listen on the loopback address of this family only, 127.0.0.1 or ::1 (tests and
+        /// the simulator's test mode); nil listens on every interface, for IPv4 and IPv6.
+        var loopbackOnly: NetworkAddress.Family?
         var limits = HTTPLimits(maximumBodyBytes: UploadProtocol.maximumBodyLength + 1024)
         /// From the connection's arrival to its response.
         var connectionTimeout: Duration = .seconds(20)
@@ -96,8 +97,9 @@ final class HTTPServer: @unchecked Sendable {
         parameters.allowLocalEndpointReuse = false
         let listener: NWListener
         do {
-            if configuration.loopbackOnly {
-                parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
+            if let family = configuration.loopbackOnly {
+                let host: NWEndpoint.Host = family == .ipv4 ? .ipv4(.loopback) : .ipv6(.loopback)
+                parameters.requiredLocalEndpoint = .hostPort(host: host, port: port)
                 listener = try NWListener(using: parameters)
             } else {
                 listener = try NWListener(using: parameters, on: port)

@@ -123,10 +123,43 @@ struct ImportSite: Sendable {
         case response(HTTPResponse)
     }
 
-    /// Decides what a request gets. `hosts` are the allowed values of the Host header,
-    /// lower case.
-    func route(_ request: HTTPRequest, hosts: Set<String>) -> Route {
-        guard let host = request.header("Host"), hosts.contains(host.lowercased()) else {
+    /// The values of the Host header that a request may carry: an address with the port, or
+    /// a name with the port.
+    struct AllowedHosts: Equatable, Sendable {
+        var port: UInt16
+        var addresses: Set<NetworkAddress>
+        /// Host names, lower case, without the port.
+        var names: Set<String> = []
+
+        /// Allows no request.
+        static let none = AllowedHosts(port: 0, addresses: [])
+
+        /// Whether `host`, a Host header's value, names one of the addresses or names with
+        /// the port. An IPv4 address and a name are compared as text, ignoring case. An IPv6
+        /// address stands in brackets and is compared by value, because a browser writes the
+        /// literal in its own way; a zone identifier is refused.
+        func allows(_ host: String) -> Bool {
+            let value = host.lowercased()
+            let portSuffix = ":\(port)"
+            if value.hasPrefix("[") {
+                guard let close = value.firstIndex(of: "]"), value[close...].dropFirst() == portSuffix[...] else {
+                    return false
+                }
+                let literal = String(value[value.index(after: value.startIndex)..<close])
+                guard !literal.contains("%"), let address = NetworkAddress(literal), address.family == .ipv6 else {
+                    return false
+                }
+                return addresses.contains(address)
+            }
+            guard value.hasSuffix(portSuffix) else { return false }
+            let name = String(value.dropLast(portSuffix.count))
+            return names.contains(name) || addresses.contains { $0.family == .ipv4 && $0.text == name }
+        }
+    }
+
+    /// Decides what a request gets: a Host header that `hosts` does not allow gets 421.
+    func route(_ request: HTTPRequest, hosts: AllowedHosts) -> Route {
+        guard let host = request.header("Host"), hosts.allows(host) else {
             return .response(response(status: 421, text: "Misdirected request\n"))
         }
         let path = request.path

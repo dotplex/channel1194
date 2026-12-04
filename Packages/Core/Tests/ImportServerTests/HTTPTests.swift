@@ -123,12 +123,15 @@ final class HTTPServerTests: XCTestCase {
         session = nil
     }
 
-    private func start(timeout: Duration = .seconds(20), maximumConnections: Int = 8) async throws {
-        (session, port) = try await startedSession(timeout: timeout, maximumConnections: maximumConnections)
+    private var ipv6 = false
+
+    private func start(timeout: Duration = .seconds(20), maximumConnections: Int = 8, ipv6: Bool = false) async throws {
+        self.ipv6 = ipv6
+        (session, port) = try await startedSession(timeout: timeout, maximumConnections: maximumConnections, ipv6: ipv6)
     }
 
     private func exchange(_ request: Data, timeout: TimeInterval = 5) async -> (response: RawResponse?, end: RawSocket.End?) {
-        let result = await RawSocket.exchange(port: port, request, timeout: timeout)
+        let result = await RawSocket.exchange(port: port, request, timeout: timeout, ipv6: ipv6)
         return (result.flatMap { RawResponse($0.data) }, result?.end)
     }
 
@@ -219,6 +222,31 @@ final class HTTPServerTests: XCTestCase {
         }
         let noHost = try await response(Data("GET / HTTP/1.1\r\n\r\n".utf8))
         XCTAssertEqual(noHost.status, 421)
+    }
+
+    /// The page and an asset over the IPv6 loopback, with the address in brackets.
+    func testPageAndAssetOverIPv6() async throws {
+        try await start(ipv6: true)
+        XCTAssertEqual(session.invitation?.address, "http://[::1]:\(port)")
+        let host = "[::1]:\(port)"
+        let page = try await response(rawRequest(host: host))
+        XCTAssertEqual(page.status, 200)
+        XCTAssertEqual(page.headers["content-type"], "text/html; charset=utf-8")
+        XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("data-key=\""))
+        let asset = try await response(rawRequest("GET", "/assets/page.js", host: host))
+        XCTAssertEqual(asset.status, 200)
+        XCTAssertEqual(asset.headers["content-type"], "text/javascript; charset=utf-8")
+        XCTAssertFalse(asset.body.isEmpty)
+        // The same address written out in full is the same host; anything else is not.
+        for good in ["[0:0:0:0:0:0:0:1]:\(port)", "[0000::0001]:\(port)", "localhost:\(port)"] {
+            let response = try await response(rawRequest(host: good), good)
+            XCTAssertEqual(response.status, 200, good)
+        }
+        for bad in ["[::2]:\(port)", "[::1]:\(port &+ 1)", "[::1]", "[::1%lo0]:\(port)", "::1:\(port)",
+                    "[::1]:\(port)x", "[[::1]]:\(port)"] {
+            let response = try await response(rawRequest(host: bad), bad)
+            XCTAssertEqual(response.status, 421, bad)
+        }
     }
 
     func testTLSIsClosedAtOnce() async throws {
@@ -329,5 +357,45 @@ final class HTTPServerTests: XCTestCase {
         XCTAssertEqual(session.state, .stopped)
         let socket = await Task.detached { [port] in RawSocket(port: port, timeout: 1) != nil }.value
         XCTAssertFalse(socket)
+    }
+}
+
+/// The Host check on its own, with documentation addresses.
+final class AllowedHostsTests: XCTestCase {
+    private let hosts = ImportSite.AllowedHosts(port: 8080, addresses: [.of("2001:db8:85a3:8d3:1319:8a2e:370:7348"),
+                                                                        .of("fd00:db8::23"), .of("192.0.2.23")])
+
+    func testIPv6ByValue() {
+        for good in ["[2001:db8:85a3:8d3:1319:8a2e:370:7348]:8080", "[2001:DB8:85A3:8D3:1319:8A2E:370:7348]:8080",
+                     "[2001:0db8:85a3:08d3:1319:8a2e:0370:7348]:8080", "[fd00:db8::23]:8080",
+                     "[fd00:db8:0:0:0:0:0:23]:8080", "[FD00:0DB8::0023]:8080"] {
+            XCTAssertTrue(hosts.allows(good), good)
+        }
+        for bad in [
+            // A different address, a wrong or missing port.
+            "[2001:db8:85a3:8d3:1319:8a2e:370:7349]:8080", "[fd00:db8::24]:8080", "[fd00:db8::23]:8081",
+            "[fd00:db8::23]:08080", "[fd00:db8::23]", "[fd00:db8::23]:", "[fd00:db8::23]8080",
+            // A zone identifier, raw or percent-encoded.
+            "[fd00:db8::23%en0]:8080", "[fd00:db8::23%25en0]:8080", "[fe80::1%en0]:8080",
+            // Without brackets, or with brackets that do not close or hold something else.
+            "fd00:db8::23:8080", "fd00:db8::23", "[fd00:db8::23:8080", "[192.0.2.23]:8080", "[]:8080",
+            "[::ffff:192.0.2.23]:8080", "[fd00:db8::23]:8080]", "",
+        ] {
+            XCTAssertFalse(hosts.allows(bad), bad)
+        }
+    }
+
+    func testIPv4AndNamesAsText() {
+        var hosts = hosts
+        hosts.names = ["localhost"]
+        for good in ["192.0.2.23:8080", "localhost:8080", "LocalHost:8080"] {
+            XCTAssertTrue(hosts.allows(good), good)
+        }
+        for bad in ["192.0.2.23", "192.0.2.23:8081", "192.0.2.24:8080", "192.0.2.023:8080", "localhost",
+                    "evil.example.net:8080", "192.0.2.23:18080"] {
+            XCTAssertFalse(hosts.allows(bad), bad)
+        }
+        XCTAssertFalse(ImportSite.AllowedHosts.none.allows("192.0.2.23:0"))
+        XCTAssertFalse(ImportSite.AllowedHosts.none.allows("[::1]:0"))
     }
 }
