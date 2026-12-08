@@ -7,6 +7,7 @@ Channel 1194 is not affiliated with OpenVPN Inc. OpenVPN® is a registered trade
 ## Features
 
 - **Import from a phone or computer.** The Apple TV shows an address, a QR code and a six-digit code. A phone or computer in the same network opens the page and sends the `.ovpn` file.
+- **Download from a web address.** Without a second device, type the address of the `.ovpn` file on the Apple TV. HTTPS only.
 - **Several profiles,** stored on the Apple TV only, in its Keychain.
 - **Sign-in** with a client certificate, a user name and password, a code from an authenticator app (`static-challenge`) or a password-protected private key, alone or together.
 - **Servers.** UDP and TCP, IPv4 and IPv6, TLS 1.2 and 1.3, `tls-auth`, `tls-crypt` and `tls-crypt-v2`, AES-GCM and ChaCha20-Poly1305, AES-CBC when the profile names it, LZ4 compression.

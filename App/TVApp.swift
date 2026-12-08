@@ -18,6 +18,8 @@ struct TVApp: App {
     private let colorScheme: ColorScheme?
     /// Where the import page listens; only the simulator's test mode changes it.
     private let importListening: ImportSession.Listening
+    /// Downloads profiles from typed addresses; only the simulator's test mode replaces it.
+    private let profileDownloader: ProfileDownloader
     #if targetEnvironment(simulator)
     /// Only the simulator's test mode sets it.
     private var importShownAddress: String?
@@ -31,6 +33,7 @@ struct TVApp: App {
             colorScheme = testMode.colorScheme
             importListening = testMode.importListening
             importShownAddress = testMode.importShownAddress
+            profileDownloader = testMode.profileDownloader
             return
         }
         #endif
@@ -38,6 +41,7 @@ struct TVApp: App {
         prepare = nil
         colorScheme = nil
         importListening = .localNetwork
+        profileDownloader = ProfileDownloader(userAgent: AppInfo.userAgent)
     }
 
     var body: some Scene {
@@ -49,6 +53,7 @@ struct TVApp: App {
                 .environment(models.log)
                 .environment(navigator)
                 .environment(\.importListening, importListening)
+                .environment(\.profileDownloader, profileDownloader)
                 #if targetEnvironment(simulator)
                 .environment(\.importShownAddress, importShownAddress)
                 #endif

@@ -41,19 +41,49 @@
 //   --test-reconnect-for ms     how long that reconnect takes (default 2000)
 //   --test-log-lines count      a session writes this many extra lines to its log when it
 //                               first connects
-//   --test-import-no-address    each Add Profile screen first finds no network address;
-//                               Try Again succeeds
-//   --test-import-cannot-listen each Add Profile screen first cannot start its listener;
-//                               Try Again succeeds
+//   --test-import-no-address    each Send from iPhone or Computer screen first finds no
+//                               network address; Try Again succeeds
+//   --test-import-cannot-listen each Send from iPhone or Computer screen first cannot start
+//                               its listener; Try Again succeeds
 //   --test-import-shown-address address
-//                               Add Profile shows this address instead of the real one, to
-//                               check the layout with the longest one; the page still listens
-//                               on 127.0.0.1
+//                               Send from iPhone or Computer shows this address instead of
+//                               the real one, to check the layout with the longest one; the
+//                               page still listens on 127.0.0.1
 //   --test-start-outside-after ms
 //                               this long after the profiles are seeded, the session of the
 //                               first profile starts as the system starts it from tvOS
 //                               Settings or by Connect On Demand: directly on the stand-in,
 //                               without sign-in values, not through the app's Connect
+//   --test-download-delay ms    how long the stand-in for downloads takes to answer
+//                               example.com/slow.ovpn (default 10000)
+//   --test-download-profile base64
+//                               a profile the stand-in for downloads answers with: the
+//                               Base64 of its text; repeat for more. The first is at
+//                               example.com/given-1.ovpn, the second at given-2.ovpn, …
+//   --test-download-real        downloads use the real network instead of the stand-in;
+//                               profiles and tunnel stay the test mode's
+//
+// Downloads from a typed address go to a stand-in for the network, so that no test reaches
+// it. It answers inside the download's own session, so that its rules on redirects and size
+// still apply. By the address, always over HTTPS:
+//   example.com/home.ovpn       a profile that signs in by certificate
+//   example.com/office.ovpn     a profile that signs in by user name and password, without
+//                               a certificate
+//   example.com/get?profile=travel
+//                               a redirect to example.net/files/travel.ovpn, a profile that
+//                               signs in by certificate
+//   example.com/insecure        a redirect to http://example.com/home.ovpn
+//   example.com/loop            a redirect to itself, so too many redirects
+//   example.com/missing.ovpn    error status 404
+//   example.com/page.html       an HTML page
+//   example.com/large.ovpn      a body over the size limit, without an announced length
+//   example.com/silent.ovpn     no answer (the transfer times out at once)
+//   example.com/unverified.ovpn a server whose certificate is not trusted
+//   example.com/offline.ovpn    no network connection
+//   example.com/separate.ovpn   a profile that refers to the files ca.crt and client.key
+//   example.com/slow.ovpn       the profile of home.ovpn, after --test-download-delay
+//   example.com/given-1.ovpn    the first profile of --test-download-profile, and so on
+// Every other address is a host that cannot be found.
 //
 // A host ending in ".invalid" fails while connecting and one ending in ".silent" does not
 // answer, as the stand-in defines; so do the password and key password "wrong" and the
@@ -75,8 +105,11 @@ struct TestMode {
     let colorScheme: ColorScheme?
     /// Where the import page listens: 127.0.0.1 only, with a first failure if asked.
     let importListening: ImportSession.Listening
-    /// The address Add Profile shows instead of the real one, if given.
+    /// The address Send from iPhone or Computer shows instead of the real one, if given.
     let importShownAddress: String?
+    /// Downloads through the stand-in for the network, or through the network with
+    /// `--test-download-real`.
+    let profileDownloader: ProfileDownloader
     private let backend: StandInVPNBackend
     private let secretStore: InMemorySecretStore
     private let profiles: [SeededProfile]
@@ -195,6 +228,14 @@ struct TestMode {
             importListening = .loopbackOnly
         }
         importShownAddress = values(after: "--test-import-shown-address").last
+        if arguments.contains("--test-download-real") {
+            profileDownloader = ProfileDownloader(userAgent: AppInfo.userAgent)
+        } else {
+            DownloadStandIn.configure(
+                slowDelay: values(after: "--test-download-delay").last.flatMap(Int.init) ?? 10_000,
+                givenProfiles: values(after: "--test-download-profile").compactMap { Data(base64Encoded: $0) })
+            profileDownloader = ProfileDownloader(userAgent: AppInfo.userAgent, protocolClasses: [DownloadStandIn.self])
+        }
         switch values(after: "--test-appearance").last {
         case "light": colorScheme = .light
         case "dark": colorScheme = .dark
@@ -244,6 +285,143 @@ struct TestMode {
                 try? await backend.start(firstHandle, signIn: nil)
             }
         }
+    }
+}
+
+/// The stand-in for the network behind downloads, as listed at the top of this file.
+private final class DownloadStandIn: URLProtocol, @unchecked Sendable {
+    private enum Answer {
+        case profile(Data)
+        case status(Int, body: String, contentType: String)
+        case redirect(to: String)
+        case oversized
+        case error(URLError.Code)
+        case slow(Data)
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var slowDelay = 10_000
+    nonisolated(unsafe) private static var givenProfiles: [Data] = []
+    /// The answer of `.slow`, waiting on the thread that started loading.
+    private var timer: Timer?
+
+    static func configure(slowDelay: Int, givenProfiles: [Data]) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.slowDelay = max(0, slowDelay)
+        self.givenProfiles = givenProfiles
+    }
+
+    /// Synthetic profiles. The app's check accepts placeholder text in the certificate and
+    /// key blocks; nothing here is a real key.
+    private static func profile(_ extra: [String] = [], certificate: Bool = true) -> Data {
+        var lines = ["client", "dev tun", "proto udp", "remote vpn.example.net 1194", "nobind",
+                     "peer-fingerprint 00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:"
+                         + "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"]
+        lines += extra
+        if certificate {
+            lines += ["<cert>", "placeholder-certificate-text", "</cert>", "<key>", "placeholder-key-text", "</key>"]
+        }
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
+    }
+
+    private static func answer(for url: URL) -> Answer {
+        let good = profile(["verb 3"])
+        switch url.absoluteString {
+        case "https://example.com/home.ovpn", "https://example.net/files/travel.ovpn":
+            return .profile(good)
+        case "https://example.com/office.ovpn":
+            return .profile(profile(["auth-user-pass", "setenv CLIENT_CERT 0"], certificate: false))
+        case "https://example.com/get?profile=travel":
+            return .redirect(to: "https://example.net/files/travel.ovpn")
+        case "https://example.com/insecure":
+            return .redirect(to: "http://example.com/home.ovpn")
+        case "https://example.com/loop":
+            return .redirect(to: "https://example.com/loop")
+        case "https://example.com/missing.ovpn":
+            return .status(404, body: "Not Found\n", contentType: "text/plain")
+        case "https://example.com/page.html":
+            return .status(200, body: "<!DOCTYPE html>\n<html><head><title>Example</title></head><body><p>Example</p></body></html>\n",
+                           contentType: "text/html")
+        case "https://example.com/large.ovpn":
+            return .oversized
+        case "https://example.com/silent.ovpn":
+            return .error(.timedOut)
+        case "https://example.com/unverified.ovpn":
+            return .error(.serverCertificateUntrusted)
+        case "https://example.com/offline.ovpn":
+            return .error(.notConnectedToInternet)
+        case "https://example.com/separate.ovpn":
+            return .profile(profile(["ca ca.crt", "key client.key", "<cert>", "placeholder-certificate-text", "</cert>"],
+                                    certificate: false))
+        case "https://example.com/slow.ovpn":
+            return .slow(good)
+        default:
+            return givenProfile(for: url).map(Answer.profile) ?? .error(.cannotFindHost)
+        }
+    }
+
+    /// The profile of --test-download-profile for "https://example.com/given-<n>.ovpn".
+    private static func givenProfile(for url: URL) -> Data? {
+        let address = url.absoluteString
+        let prefix = "https://example.com/given-", suffix = ".ovpn"
+        guard address.hasPrefix(prefix), address.hasSuffix(suffix),
+              let number = Int(address.dropFirst(prefix.count).dropLast(suffix.count)) else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return number >= 1 && number <= givenProfiles.count ? givenProfiles[number - 1] : nil
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        switch Self.answer(for: url) {
+        case .profile(let data):
+            respond(url, status: 200, contentType: "application/x-openvpn-profile", chunks: [data])
+        case .status(let status, let body, let contentType):
+            respond(url, status: status, contentType: contentType, chunks: [Data(body.utf8)])
+        case .redirect(let location):
+            guard let target = URL(string: location),
+                  let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                                                 headerFields: ["Location": location]) else { return }
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+        case .oversized:
+            let chunk = Data(repeating: UInt8(ascii: "#"), count: 64 * 1024)
+            let count = ProfileCheck.maximumSize / chunk.count + 2
+            respond(url, status: 200, contentType: "application/octet-stream",
+                    chunks: Array(repeating: chunk, count: count))
+        case .error(let code):
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+        case .slow(let data):
+            Self.lock.lock()
+            let delay = Self.slowDelay
+            Self.lock.unlock()
+            let timer = Timer(timeInterval: Double(delay) / 1000, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.respond(url, status: 200, contentType: "application/x-openvpn-profile", chunks: [data])
+            }
+            self.timer = timer
+            RunLoop.current.add(timer, forMode: .common)
+        }
+    }
+
+    override func stopLoading() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func respond(_ url: URL, status: Int, contentType: String, chunks: [Data]) {
+        guard let client,
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": contentType]) else { return }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in chunks { client.urlProtocol(self, didLoad: chunk) }
+        client.urlProtocolDidFinishLoading(self)
     }
 }
 

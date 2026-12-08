@@ -1,5 +1,6 @@
-// Add Profile and Review Profile: the test process plays the phone or laptop, reading the
-// address and the code from the screen and sending profiles to the app's page.
+// Send from iPhone or Computer and its Review Profile: the test process plays the phone or
+// laptop, reading the address and the code from the screen and sending profiles to the
+// app's page.
 
 import XCTest
 
@@ -22,13 +23,14 @@ final class AddProfileTests: UITestCase {
 
     // MARK: - Tests
 
-    /// The whole way with the remote: first launch → Add Profile → a profile arrives →
+    /// The whole way with the remote: first launch → Add OpenVPN Profile → Send from iPhone
+    /// or Computer → a profile arrives →
     /// Review Profile → Add Profile → Main with the profile → Connect → Disconnect →
     /// Delete Profile → the first-launch form again.
     func testImportConnectAndDelete() throws {
         launch(profiles: [])
         waitForStatus("No Profile Yet")
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         XCTAssertTrue(addressText.label.hasPrefix("http://127.0.0.1:"), addressText.label)
         XCTAssertNotNil(codeText.label.range(of: #"^[0-9]{3} [0-9]{3}$"#, options: .regularExpression), codeText.label)
         XCTAssertTrue(app.images["addProfile.qrCode"].exists)
@@ -105,7 +107,7 @@ final class AddProfileTests: UITestCase {
     /// waiting with the same code, and a good profile is accepted afterwards.
     func testRefusedUploadThenGoodOne() throws {
         launch(profiles: [])
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         let code = shownCode
 
         let refused = try sendWithShownCode(sender, TestProfiles.separateFiles)
@@ -114,7 +116,7 @@ final class AddProfileTests: UITestCase {
         XCTAssertEqual(refused.reason, "refers-to-files")
         XCTAssertEqual(refused.answer?["files"] as? [String], ["ca.crt", "client.crt", "client.key"])
         XCTAssertEqual(shownCode, code)
-        XCTAssertTrue(app.navigationBars["Add OpenVPN Profile"].exists)
+        XCTAssertTrue(sendBar.exists)
         XCTAssertTrue(cell("addProfile.cancel").hasFocus)
 
         let accepted = try sendWithShownCode(sender, typedName: "Home")
@@ -126,7 +128,7 @@ final class AddProfileTests: UITestCase {
     /// longer works with the new key, nor the old key at all.
     func testWrongCodes() throws {
         launch(profiles: [])
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         let code = shownCode
         let oldKey = try XCTUnwrap(sender.fetchPublicKey())
         let wrong = otherCode(than: code)
@@ -142,7 +144,7 @@ final class AddProfileTests: UITestCase {
         XCTAssertEqual(fifth.error, "code-expired")
 
         waitForNewCode(replacing: code)
-        XCTAssertTrue(app.navigationBars["Add OpenVPN Profile"].exists)
+        XCTAssertTrue(sendBar.exists)
         let newKey = try XCTUnwrap(sender.fetchPublicKey())
         XCTAssertNotEqual(newKey, oldKey)
         // After a code was given up to wrong ones, the page takes no upload for a pause,
@@ -154,21 +156,22 @@ final class AddProfileTests: UITestCase {
         let oldCodeOldKey = try sender.send(TestProfiles.good, code: code, publicKey: oldKey)
         XCTAssertEqual(oldCodeOldKey.status, 410)
         XCTAssertEqual(oldCodeOldKey.error, "code-expired")
-        XCTAssertTrue(app.navigationBars["Add OpenVPN Profile"].exists)
+        XCTAssertTrue(sendBar.exists)
     }
 
-    /// Cancel on Review Profile, and Back there, each return to Add Profile with a new code;
-    /// nothing is stored.
+    /// Cancel on Review Profile, and Back there, each return to Send from iPhone or Computer
+    /// with a new code; nothing is stored. Back there returns to the Add OpenVPN Profile
+    /// page.
     func testCancelAndBackOnReview() throws {
         launch(profiles: [])
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         let firstCode = shownCode
         XCTAssertEqual(try sendWithShownCode(sender, typedName: "Office").result, "accepted")
         waitForExistence(app.navigationBars["Add “Office”?"])
         waitForFocus(cell("review.add"))
         press(.down, until: cell("review.cancel"))
         press(.select)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"])
+        waitForExistence(sendBar)
         waitForNewCode(replacing: firstCode)
         waitForFocus(cell("addProfile.cancel"))
 
@@ -177,30 +180,36 @@ final class AddProfileTests: UITestCase {
         waitForExistence(app.navigationBars["Add “Office”?"])
         waitForFocus(cell("review.add"))
         press(.menu)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"])
+        waitForExistence(sendBar)
         waitForNewCode(replacing: secondCode)
         waitForFocus(cell("addProfile.cancel"))
 
+        press(.menu)
+        waitForExistence(addOptionsBar)
+        waitForFocus(cell("addOptions.send"))
         press(.menu)
         waitForStatus("No Profile Yet")
         XCTAssertFalse(primaryAction.exists)
         waitForFocus(cell("main.addProfile"))
     }
 
-    /// Leaving Add Profile, with Cancel or with Back, closes the page.
+    /// Leaving Send from iPhone or Computer, with Cancel or with Back, closes the page and
+    /// returns to the Add OpenVPN Profile page.
     func testLeavingClosesThePage() throws {
         launch(profiles: [])
-        let first = try openAddProfile()
+        let first = try openSendProfile()
         XCTAssertTrue(first.canConnect())
         waitForFocus(cell("addProfile.cancel"))
         press(.select)
-        waitForFocus(cell("main.addProfile"))
+        waitForExistence(addOptionsBar)
+        waitForFocus(cell("addOptions.send"))
         waitUntilClosed(first)
 
-        let second = try openAddProfile()
+        let second = try openSendProfile()
         XCTAssertTrue(second.canConnect())
         press(.menu)
-        waitForFocus(cell("main.addProfile"))
+        waitForExistence(addOptionsBar)
+        waitForFocus(cell("addOptions.send"))
         waitUntilClosed(second)
     }
 
@@ -214,7 +223,7 @@ final class AddProfileTests: UITestCase {
     /// screen keeps the first profile.
     func testSecondUploadAfterReceived() throws {
         launch(profiles: [])
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         let code = shownCode
         let key = try XCTUnwrap(sender.fetchPublicKey())
         XCTAssertEqual(try sender.send(TestProfiles.good, typedName: "Home", code: code, publicKey: key).result, "accepted")
@@ -227,8 +236,8 @@ final class AddProfileTests: UITestCase {
         XCTAssertTrue(app.navigationBars["Add “Home”?"].exists)
     }
 
-    /// No network address: the sentence and Try Again. Back and Cancel leave the screen; Try
-    /// Again starts the page, which then waits for a profile.
+    /// No network address: the sentence and Try Again. Back and Cancel return to the Add
+    /// OpenVPN Profile page; Try Again starts the page, which then waits for a profile.
     func testNoNetworkAddress() throws {
         try checkFailedState(argument: "--test-import-no-address",
                              sentence: "This Apple TV has no network connection.",
@@ -242,20 +251,23 @@ final class AddProfileTests: UITestCase {
                              screenshotName: "add-profile-cannot-listen")
     }
 
-    /// Each Add Profile screen of this launch fails once at first, as the test mode defines.
+    /// Each Send from iPhone or Computer screen of this launch fails once at first, as the
+    /// test mode defines.
     private func checkFailedState(argument: String, sentence: String, screenshotName: String,
                                   file: StaticString = #filePath, line: UInt = #line) throws {
         launch(profiles: [], arguments: [argument])
+        openAddOptions(file: file, line: line)
         openFailedAddProfile(sentence, file: file, line: line)
         screenshot(screenshotName)
         press(.menu)
-        waitForStatus("No Profile Yet", file: file, line: line)
-        waitForFocus(cell("main.addProfile"), file: file, line: line)
+        waitForExistence(addOptionsBar, file: file, line: line)
+        waitForFocus(cell("addOptions.send"), file: file, line: line)
 
         openFailedAddProfile(sentence, file: file, line: line)
         press(.down, until: cell("addProfile.cancel"), file: file, line: line)
         press(.select)
-        waitForFocus(cell("main.addProfile"), file: file, line: line)
+        waitForExistence(addOptionsBar, file: file, line: line)
+        waitForFocus(cell("addOptions.send"), file: file, line: line)
 
         openFailedAddProfile(sentence, file: file, line: line)
         press(.select)
@@ -267,14 +279,18 @@ final class AddProfileTests: UITestCase {
         XCTAssertTrue(sender.canConnect(), file: file, line: line)
         waitForFocus(cell("addProfile.cancel"), file: file, line: line)
         press(.select)
+        waitForFocus(cell("addOptions.send"), file: file, line: line)
+        press(.menu)
+        waitForStatus("No Profile Yet", file: file, line: line)
         waitForFocus(cell("main.addProfile"), file: file, line: line)
     }
 
-    /// From Main to an Add Profile screen that shows `sentence`, with focus on Try Again.
+    /// From the Add OpenVPN Profile page to a Send from iPhone or Computer screen that shows
+    /// `sentence`, with focus on Try Again.
     private func openFailedAddProfile(_ sentence: String, file: StaticString, line: UInt) {
-        waitForFocus(cell("main.addProfile"), file: file, line: line)
+        waitForFocus(cell("addOptions.send"), file: file, line: line)
         press(.select)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"], file: file, line: line)
+        waitForExistence(sendBar, file: file, line: line)
         let failure = app.staticTexts["addProfile.failure"]
         waitForExistence(failure, file: file, line: line)
         XCTAssertEqual(failure.label, sentence, file: file, line: line)
@@ -286,7 +302,7 @@ final class AddProfileTests: UITestCase {
     /// When storing fails, Review Profile stays and says so; the next attempt stores it.
     func testAddFailureStaysOnReview() throws {
         launch(profiles: [], arguments: ["--test-fail-save"])
-        let sender = try openAddProfile()
+        let sender = try openSendProfile()
         XCTAssertEqual(try sendWithShownCode(sender, typedName: "Home").result, "accepted")
         waitForExistence(app.navigationBars["Add “Home”?"])
         waitForFocus(cell("review.add"))

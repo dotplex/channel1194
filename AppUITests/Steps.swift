@@ -1,12 +1,32 @@
-// Steps shared by the import and sign-in tests: reaching Add Profile and sending a profile
-// as the page would, moving the focus to an element, typing into a field of the Sign In
-// screen, and opening a profile from Main.
+// Steps shared by the import, download and sign-in tests: reaching the Add OpenVPN Profile
+// page and its two screens, sending a profile as the page would, moving the focus to an
+// element, typing into a field with the system keyboard, and opening a profile from Main.
 
 import XCTest
 
 @MainActor
 extension UITestCase {
-    // MARK: - Add Profile
+    // MARK: - Add OpenVPN Profile
+
+    static let addOptionsTitle = "Add OpenVPN Profile"
+    static let sendTitle = "Send from iPhone or Computer"
+    static let downloadTitle = "Download Profile"
+
+    var addOptionsBar: XCUIElement { app.navigationBars[Self.addOptionsTitle] }
+    var sendBar: XCUIElement { app.navigationBars[Self.sendTitle] }
+    var downloadBar: XCUIElement { app.navigationBars[Self.downloadTitle] }
+
+    /// From Main to the Add OpenVPN Profile page, with the focus on its first row. Without
+    /// profiles the focus starts on Add OpenVPN Profile; with profiles it is moved down to
+    /// "Add Profile…" first.
+    func openAddOptions(file: StaticString = #filePath, line: UInt = #line) {
+        focus(cell("main.addProfile"), file: file, line: line)
+        press(.select)
+        waitForExistence(addOptionsBar, file: file, line: line)
+        waitForFocus(cell("addOptions.send"), file: file, line: line)
+    }
+
+    // MARK: - Send from iPhone or Computer
 
     var addressText: XCUIElement { app.staticTexts["addProfile.address"] }
     var codeText: XCUIElement { app.staticTexts["addProfile.code"] }
@@ -14,14 +34,14 @@ extension UITestCase {
     /// The code on screen, without its space.
     var shownCode: String { codeText.label.replacingOccurrences(of: " ", with: "") }
 
-    /// From Main to a waiting Add Profile screen; returns the sender for the address on
-    /// screen. Without profiles the focus starts on Add Profile; with profiles it is moved
-    /// down to "Add Profile…" first.
+    /// From Main, or from the Add OpenVPN Profile page, to a waiting Send from iPhone or
+    /// Computer screen; returns the sender for the address on screen.
     @discardableResult
-    func openAddProfile(file: StaticString = #filePath, line: UInt = #line) throws -> ImportSender {
-        focus(cell("main.addProfile"), file: file, line: line)
+    func openSendProfile(file: StaticString = #filePath, line: UInt = #line) throws -> ImportSender {
+        if !addOptionsBar.exists { openAddOptions(file: file, line: line) }
+        focus(cell("addOptions.send"), file: file, line: line)
         press(.select)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"], file: file, line: line)
+        waitForExistence(sendBar, file: file, line: line)
         waitForExistence(codeText, file: file, line: line)
         return try XCTUnwrap(ImportSender(address: addressText.label), addressText.label, file: file, line: line)
     }
@@ -48,15 +68,55 @@ extension UITestCase {
         }
     }
 
-    /// From Main: opens Add Profile and sends `profile` under `name`.
+    /// From Main: opens Send from iPhone or Computer and sends `profile` under `name`.
     func sendProfile(_ profile: String, name: String, file: StaticString = #filePath,
                      line: UInt = #line) throws -> SentProfile {
-        let sender = try openAddProfile(file: file, line: line)
+        let sender = try openSendProfile(file: file, line: line)
         let key = try XCTUnwrap(sender.fetchPublicKey(), file: file, line: line)
         let code = shownCode
         let result = try sender.send(profile, typedName: name, code: code, publicKey: key)
         return SentProfile(sender: sender, publicKey: key, code: code, result: result)
     }
+
+    // MARK: - Download Profile
+
+    var downloadField: XCUIElement { app.textFields["download.address"] }
+    var downloadButton: XCUIElement { cell("download.download") }
+    var downloadFailure: XCUIElement { app.staticTexts["download.failure"] }
+
+    /// From Main, or from the Add OpenVPN Profile page, to an empty Download Profile screen
+    /// with the focus on the address field.
+    func openDownloadProfile(file: StaticString = #filePath, line: UInt = #line) {
+        if !addOptionsBar.exists { openAddOptions(file: file, line: line) }
+        focus(cell("addOptions.download"), file: file, line: line)
+        press(.select)
+        waitForExistence(downloadBar, file: file, line: line)
+        waitForFocus(downloadField, file: file, line: line)
+    }
+
+    /// Types `address` into the empty address field and downloads it with the remote:
+    /// closing the keyboard puts the focus on Download, which is then selected.
+    func download(_ address: String, file: StaticString = #filePath, line: UInt = #line) {
+        typeAddress(address, file: file, line: line)
+        waitForFocus(downloadButton, file: file, line: line)
+        press(.select)
+    }
+
+    /// Types `address` after the text in the address field with the system keyboard, and
+    /// closes the keyboard with Menu, which keeps the text. `deleting` characters are deleted
+    /// first.
+    func typeAddress(_ address: String, deleting: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
+        focus(downloadField, file: file, line: line)
+        press(.select)
+        let keyboard = app.keyboards.firstMatch
+        waitForExistence(keyboard, file: file, line: line)
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleting) + address)
+        press(.menu)
+        wait(keyboard, "exists == false", file: file, line: line)
+    }
+
+    /// The text in the address field; an empty field reports its placeholder as its value.
+    var typedAddress: String { text(of: downloadField) }
 
     // MARK: - Focus
 

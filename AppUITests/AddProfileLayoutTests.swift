@@ -1,5 +1,6 @@
-// Add Profile at the largest text size: the steps, the address and Cancel must all fit on
-// the screen, read from the frames of the elements rather than from their existence.
+// Send from iPhone or Computer at the largest text size: the steps, the address and Cancel
+// must all fit on the screen, read from the frames of the elements rather than from their
+// existence.
 
 import UIKit
 import XCTest
@@ -34,21 +35,19 @@ final class AddProfileLayoutTests: UITestCase {
                         screenshotName: "add-profile-ipv6")
     }
 
-    /// Opens Add Profile showing `address` at `textSize` and checks that everything fits.
-    /// `lines` are the lines the address is expected to stand on.
+    /// Opens Send from iPhone or Computer showing `address` at `textSize` and checks that
+    /// everything fits. `lines` are the lines the address is expected to stand on.
     private func checkLayout(address: String, lines: [String], textSize: String, screenshotName: String) throws {
         launch(profiles: [], textSize: textSize, arguments: ["--test-import-shown-address", address])
         waitForFocus(cell("main.addProfile"))
-        press(.select)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"])
-        waitForExistence(codeText)
+        try openSendProfile()
         let cancel = cell("addProfile.cancel")
         // Checked below, after the frames, which say more about a layout that does not fit.
         let cancelFocused = cancel.waitForFocus(timeout: 10)
         screenshot(screenshotName)
 
         let screen = app.windows.firstMatch.frame
-        let title = app.navigationBars["Add OpenVPN Profile"].staticTexts["Add OpenVPN Profile"].frame
+        let title = sendBar.staticTexts[Self.sendTitle].frame
         let firstStep = app.staticTexts["Connect your iPhone or computer to the same network as this Apple TV."]
         let lastStep = app.staticTexts["Choose your .ovpn file."]
         XCTAssertEqual(addressText.label, address)
@@ -86,6 +85,8 @@ final class AddProfileLayoutTests: UITestCase {
         XCTAssertGreaterThanOrEqual(qrCode.width, 450)
         XCTAssertTrue(screen.contains(qrCode))
 
+        press(.menu)
+        waitForExistence(addOptionsBar)
         press(.menu)
         waitForStatus("No Profile Yet")
     }

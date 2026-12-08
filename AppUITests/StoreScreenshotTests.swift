@@ -15,8 +15,8 @@ final class StoreScreenshotTests: UITestCase {
         "Travel@travel.example.net",
     ]
 
-    /// The address Add Profile shows: a plausible one in a home network, instead of the
-    /// 127.0.0.1 the test mode listens on.
+    /// The address Send from iPhone or Computer shows: a plausible one in a home network,
+    /// instead of the 127.0.0.1 the test mode listens on.
     static let shownAddress = "http://192.168.1.20:8080"
 
     /// How long the connection runs before the picture of the connected screen, so that
@@ -73,10 +73,10 @@ final class StoreScreenshotTests: UITestCase {
         press(.menu)
         waitForFocus(cell("main.settings"))
 
-        // Add Profile with the address, the QR code and the code.
-        focus(cell("main.addProfile"))
+        // Send from iPhone or Computer with the address, the QR code and the code.
+        openAddOptions()
         press(.select)
-        waitForExistence(app.navigationBars["Add OpenVPN Profile"])
+        waitForExistence(sendBar)
         waitForExistence(codeText)
         waitForExistence(app.images["addProfile.qrCode"])
         waitForLabel(addressText, Self.shownAddress)

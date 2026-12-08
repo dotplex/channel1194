@@ -5,8 +5,8 @@
 import XCTest
 
 final class MainScreenTests: UITestCase {
-    /// Without profiles: the empty form, its texts, focus on Add Profile, which opens the
-    /// Add Profile screen.
+    /// Without profiles: the empty form, its texts, focus on Add OpenVPN Profile, which opens
+    /// the Add OpenVPN Profile page.
     func testFirstLaunch() {
         launch(profiles: [])
         waitForStatus("No Profile Yet")

@@ -62,7 +62,7 @@ private struct FirstLaunchList: View {
             Button {
                 navigator.push(.addProfile)
             } label: {
-                Text("Add OpenVPN Profile", comment: "Button on the main screen before any profile was added, and the title of the screen for adding a profile. OpenVPN is a protocol name; do not translate it.")
+                Text(AddProfileText.title)
             }
             .accessibilityIdentifier("main.addProfile")
             NavigationLink(value: Route.settings) {
@@ -95,7 +95,7 @@ private struct LoadFailedList: View {
             Button {
                 Task { try? await store.reload() }
             } label: {
-                Text("Try Again", comment: "Button that tries again: starting the page on the Add Profile screen, or reading the VPN settings on the main screen.")
+                Text("Try Again", comment: "Button that tries again: starting the page on the Send from iPhone or Computer screen, or reading the VPN settings on the main screen.")
             }
             .accessibilityIdentifier("main.tryAgain")
             NavigationLink(value: Route.settings) {

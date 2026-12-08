@@ -7,6 +7,8 @@ import SwiftUI
 
 enum Route: Hashable {
     case addProfile
+    case sendProfile
+    case downloadProfile
     case profile(UUID)
     case rename(UUID)
     case signIn(UUID)
@@ -64,6 +66,8 @@ extension View {
             Group {
                 switch route {
                 case .addProfile: AddProfileView()
+                case .sendProfile: SendProfileView()
+                case .downloadProfile: DownloadProfileView()
                 case .profile(let id): ProfileView(profileID: id)
                 case .rename(let id): RenameView(profileID: id)
                 case .signIn(let id): SignInView(profileID: id)

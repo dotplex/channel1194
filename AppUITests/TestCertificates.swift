@@ -18,6 +18,19 @@ kKgFI5/EYjNpcghB+BrE1kGXL7mRqtK26gIgLrf5HEpJJaUzH1QLC14P9Ku1DEIq
 -----END CERTIFICATE-----
 """
 
+    /// Valid from 2025-01-01 00:00:00 UTC until 2025-02-22 12:00:00 UTC.
+    static let expired = """
+-----BEGIN CERTIFICATE-----
+MIIBKTCB0AIBAjAKBggqhkjOPQQDAjAhMR8wHQYDVQQDDBZ0aHJvd2F3YXktdGVz
+dC1leHBpcmVkMB4XDTI1MDEwMTAwMDAwMFoXDTI1MDIyMjEyMDAwMFowITEfMB0G
+A1UEAwwWdGhyb3dhd2F5LXRlc3QtZXhwaXJlZDBZMBMGByqGSM49AgEGCCqGSM49
+AwEHA0IABGs4P7NvugNw+d4N7JP89CaM7JPfQ/3+TQcm95+c1imCMN4ouKJmNd0y
+MnCGQPMKIZt5JlYrZ08npyaS/UMCGw8wCgYIKoZIzj0EAwIDSAAwRQIhAKAQOHq8
+gqZthqMHgqDFncjNoM8SmSkPVoyv57s/wpwwAiAVR9gDC3LdWYwnvQBqiZwC2Q37
+xTNhxp7/KYkG6zrZlA==
+-----END CERTIFICATE-----
+"""
+
     /// Valid from 2125-03-03 12:00:00 UTC until 2126-03-03 12:00:00 UTC.
     static let notYetValid = """
 -----BEGIN CERTIFICATE-----
@@ -38,5 +51,39 @@ extension TestProfiles {
     static func with(certificate: String) -> String {
         make(["verb 3", "<cert>", certificate, "</cert>", "<key>", "placeholder-key-text", "</key>"],
              certificate: false)
+    }
+}
+
+/// THROWAWAY TEST MATERIAL. A self-signed certificate and its unencrypted P-256 private key,
+/// made with `openssl` for tests only and trusted by nothing; the same as in the Core
+/// package's test material, which this target cannot import. The app's check needs a real
+/// certificate and key to read which lines of a profile a connect would end on. None of it
+/// protects anything.
+enum TestKeyMaterial {
+    static let certificate = """
+-----BEGIN CERTIFICATE-----
+MIIBMjCB2AIJAPWDfaoAruwBMAoGCCqGSM49BAMCMCAxHjAcBgNVBAMMFXRocm93
+YXdheS10ZXN0LWNsaWVudDAgFw0yNjExMjQwMDU1NThaGA8yMTI2MTAzMTAwNTU1
+OFowIDEeMBwGA1UEAwwVdGhyb3dhd2F5LXRlc3QtY2xpZW50MFkwEwYHKoZIzj0C
+AQYIKoZIzj0DAQcDQgAErci5TaC72Zz0R//T1QqcXjvKRhxLgdjiBf+1hdCwWlon
+wo5kszzal5yub7UGeJB9lZe7TehcQ0Rm0UrZQnjUsjAKBggqhkjOPQQDAgNJADBG
+AiEAybiHJS+Gpw+YDZ1eN42uc7FN30O0JWsLqAe2r/ORI+MCIQD3KZYzDHtka0Aj
+deexFWulez3g3jkgeTRa7bM0x6415Q==
+-----END CERTIFICATE-----
+"""
+
+    static let plainKey = """
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIAIxHoqvvANHbL8YUhQW8aM3X1FiZaCPY94YEd1v7B3koAoGCCqGSM49
+AwEHoUQDQgAErci5TaC72Zz0R//T1QqcXjvKRhxLgdjiBf+1hdCwWlonwo5kszza
+l5yub7UGeJB9lZe7TehcQ0Rm0UrZQnjUsg==
+-----END EC PRIVATE KEY-----
+"""
+
+    /// A client profile with the certificate (also as its CA), the key and `extra` lines.
+    static func profile(extra: [String]) -> String {
+        (["client", "dev tun", "remote vpn.example.net 1194 udp"] + extra
+            + ["<ca>", certificate, "</ca>", "<cert>", certificate, "</cert>", "<key>", plainKey, "</key>"])
+            .joined(separator: "\n") + "\n"
     }
 }
